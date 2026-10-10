@@ -220,3 +220,16 @@ def test_the_bot_never_targets_itself():
         _, text = lv.handle(line("vjt", "#example", f"!{cmd} gamebot"), now=i * 10)
         assert "gamebot" not in text and "gamebot" not in text
         assert "vjt" in text
+
+
+def test_skip_turns_commands_off_per_channel():
+    # vjt 2026-10-10 13:57: on #example TOOLS does !love/!slap, keep the rest.
+    skip = love.parse_skip("#example:love,slap; #x:love")
+    assert skip == {"#example": {"love", "slap"}, "#x": {"love"}}
+    lv = love.Love(rng=random.Random(1), cooldown=0,
+                   chans={"#example", "#example"}, skip=skip)
+    assert lv.handle(line("a", "#example", "!love b"), now=0) is None
+    assert lv.handle(line("a", "#example", "!slap b"), now=1) is None
+    assert lv.handle(line("a", "#example", "!prrr b"), now=2)
+    assert lv.handle(line("a", "#example", "!sculaccia b"), now=3)
+    assert lv.handle(line("a", "#example", "!love b"), now=4)
