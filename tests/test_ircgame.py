@@ -151,3 +151,35 @@ def test_outbox_404_resends_stripped_once():
     o.say("#t", "\x02vecchia\x02")
     o.flush(now=10, force=True)
     assert o.on_404("#t", now=10 + o.RESEND_S + 1) == 0
+
+
+def test_can_control_op_or_staff_host():
+    t = G.Tracker()
+    t.feed("12:00:00 < :srv 353 me = #example :@op uno")
+    t.feed("12:00:00 < :srv 366 me #example :End")
+    assert G.can_control(t, "#example", "op", "a.b")
+    assert not G.can_control(t, "#example", "uno", "a.b")
+    for host in ("example.org", "example.org", "example.org",
+                 "example.org", "example.org", "example.org"):
+        assert G.can_control(t, "#example", "uno", host), host
+    for host in ("example.org", "evilexample.org", "example.org.evil.org", ""):
+        assert not G.can_control(t, "#example", "uno", host), host
+    trust = G.parse_trust("vjt *.example.org, vjt 2001:db8::1 ,vjt example.org")
+    assert trust == [("vjt", "*.example.org"), ("vjt", "2001:db8::1"),
+                     ("vjt", "example.org")]
+    assert G.can_control(t, "#example", "VJT", "example.org", trust)
+    assert G.can_control(t, "#example", "vjt", "2001:db8::1", trust)
+    assert not G.can_control(t, "#example", "vjt", "2001:db8::1", trust)
+    assert not G.can_control(t, "#example", "uno", "example.org", trust)
+    assert not G.can_control(t, "#example", "vjt", "example.org")   # senza trust
+
+
+def test_load_trust_env(monkeypatch):
+    monkeypatch.delenv("IRCGAME_TRUST", raising=False)
+    assert G.load_trust() == []
+    monkeypatch.setenv("IRCGAME_TRUST", "vjt *.example.org")
+    assert G.load_trust() == [("vjt", "*.example.org")]
+    monkeypatch.setenv("IRCGAME_TRUST", "solonick")
+    import pytest
+    with pytest.raises(SystemExit):
+        G.load_trust()
