@@ -188,13 +188,21 @@ passivi (le suore, il love) non aprono partite e non c'entrano.
 
 ## Deployment
 
-jail su host, `/opt/app`. Un vhost per bot, via AAAA + PTR:
+jail su host: codice in `/opt/irc-games`, config dei bot
+(`.env.*`, `bot.startup.*`, `bot.trust.*`) in `/opt/app`, stato in
+`/var/db/app`, rc.d in `deploy/`. Un vhost per bot, via AAAA + PTR:
 
-| bot            | rete           | canali                      | vhost                                  |
-|----------------|----------------|-----------------------------|----------------------------------------|
-| `Convento`     | IRCnet         | `#example`                 | `example.org`      |
-| `Convento`     | Azzurra        | `#example`, `#example`        | idem                                   |
-| `gamebot`| Azzurra        | `#example`, `#example`, `#example`, `#example` | `example.org` |
+| bot             | rete    | canali                                            | vhost                                    |
+|-----------------|---------|---------------------------------------------------|------------------------------------------|
+| `Convento`      | IRCnet  | `#example`                                       | `example.org`        |
+| `Convento`      | Azzurra | `#example`, `#example`, `#example`, `#example`     | idem                                     |
+| `gamebot` | Azzurra | `#example`, `#example`, `#example`                   | `example.org` |
+| `gamebot`      | Azzurra | `#example`, `#example`, `#example`, `#example`, `#example`, `#example`, `#example`, `#example` | `example.org` |
+| `gamebot`      | IRCnet  | `#example`, `#example`, `#example`, `#example`, `#example`, `#example`, `#example` | idem                   |
+| `gamebot`    | Azzurra | `#example`, `#example`                              | `example.org`   |
+
+I canali sono quelli dei `bot.startup.*`; quali sidecar parlano dove lo dice
+`rc.conf` della jail (`*_chans`, `SUORE_NETS`, `IMPICCATO_NETS`).
 
 Su Azzurra il vhost è l'rDNS vero, non un grant NickServ: basta AAAA + PTR
 coerenti (vjt, #example 23:38 «non serve nickserv basta che fai un cazzo di AAAA
