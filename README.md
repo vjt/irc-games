@@ -230,7 +230,7 @@ jail su host: codice in `/opt/irc-games`, config dei bot
 | `Convento`      | Azzurra | `#example`, `#example`, `#example`, `#example`     | idem                                     |
 | `gamebot` | Azzurra | `#example`, `#example`, `#example`                   | `example.org` |
 | `gamebot`      | Azzurra | `#example`, `#example`, `#example`, `#example`, `#example`, `#example`, `#example`, `#example` | `example.org` |
-| `gamebot`      | IRCnet  | `#example`, `#example`, `#example`, `#example`, `#example`, `#example`, `#example` | idem                   |
+| `gamebot`      | IRCnet  | `#example`, `#example`, `#example`, `#example`, `#example`, `#example` | idem                   |
 | `gamebot`    | Azzurra | `#example`, `#example`                              | `example.org`   |
 
 I canali sono quelli dei `bot.startup.*`; quali sidecar parlano dove lo dice
