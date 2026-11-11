@@ -42,7 +42,9 @@ FIFOS = os.environ.get("GUARD_FIFO", "").split(",")
 MASKS = {m.strip().lstrip("~").casefold() for m in os.environ.get(
     "GUARD_MASKS",
     "user@example.org,"
-    # The friends vjt trusts on #example (2026-11-11): tom, S~ (shinobi), gosub.
+    # The friends vjt trusts on #example (2026-11-11): tom, S~ (shinobi), gosub,
+    # nano.
+    "user@example.org,"
     "user@example.org,"
     "user@example.org,"
     "user@example.org,"
