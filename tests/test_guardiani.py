@@ -198,6 +198,15 @@ def test_player_any_ident_but_only_that_host():
         assert run(w, gd, L(src, "JOIN #c")) == []
 
 
+def test_gamebot_any_ident_under_diomaiale_com():
+    w, gd = setup()
+    assert run(w, gd, L("gamebot!user@example.org",
+                        "JOIN #c")) == ["RAW:guard MODE #c +o gamebot"]
+    for src in ("x!user@example.org", "x!y@evilexample.org"):
+        w, gd = setup()
+        assert run(w, gd, L(src, "JOIN #c")) == []
+
+
 def test_grappa_chat_lookalikes_are_outsiders():
     for src in ("vjt!disagio@evilexample.org",
                 "vjt!user@example.org.evil.example"):

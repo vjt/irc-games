@@ -51,6 +51,8 @@ MASKS = {m.strip().lstrip("~").casefold() for m in os.environ.get(
     "user@example.org,"
     "user@example.org,"
     "*@example.org,"
+    # gamebot (vjt 2026-11-21): any ident under example.org, its vhosts.
+    "*@*.example.org,"
     "user@example.org,"
     "user@example.org").split(",") if m.strip()}
 
