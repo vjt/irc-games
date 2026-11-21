@@ -50,6 +50,7 @@ MASKS = {m.strip().lstrip("~").casefold() for m in os.environ.get(
     "user@example.org,"
     "user@example.org,"
     "user@example.org,"
+    "*@example.org,"
     "user@example.org,"
     "user@example.org").split(",") if m.strip()}
 
