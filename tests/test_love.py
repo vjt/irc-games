@@ -375,3 +375,174 @@ def test_disagio_only_on_disagio():
 def test_bare_stays_silent_for_the_others():
     for cmd in ("love", "slap", "pernacchio", "prot", "vomito"):
         assert love.parse(f"!{cmd}") is None, cmd
+
+
+# --- disagio on join (vjt 2026-11-22: «chi joina si becca il disagio...
+# attenzione solo al join flood») ---
+
+ONJOIN_CHANS = {"#example", "#example", "#example"}
+
+
+def join(nick, chan, colon=False):
+    return f"12:00:00 < :{nick}!~id@host.example JOIN {':' if colon else ''}{chan}"
+
+
+def door(**kw):
+    # only={} lascia passare il disagio anche su #example: qui si prova l'ingresso.
+    kw.setdefault("cooldown", 0)
+    kw.setdefault("onjoin", {"#example", "#example"})
+    kw.setdefault("only", {})
+    return love.Love(rng=random.Random(1), chans=ONJOIN_CHANS,
+                     join_skip={"gamebot", "bot"}, **kw)
+
+
+def disagio_for(nick):
+    return {love.render(p, nick, nick) for p in love.POOLS["disagio"]}
+
+
+def test_join_both_shapes_get_a_disagio_aimed_at_the_newcomer():
+    lv = door()
+    chan, text = lv.handle(join("tom", "#example"), now=0)
+    assert chan == "#example" and text in disagio_for("tom")
+    chan, text = lv.handle(join("Nano", "#example", colon=True), now=10)
+    assert chan == "#example" and text in disagio_for("Nano")
+
+
+def test_never_the_bot_itself_nor_the_skip_list():
+    lv = door()
+    for t, nick in enumerate(("gamebot", "gamebot-123",
+                              "bot", "bot_")):
+        assert lv.handle(join(nick, "#example"), now=t * 10) is None, nick
+    # Il bot stesso, anche col suffisso della collisione di bot.py.
+    for t, nick in enumerate(("gamebot", "gamebot", "gamebot-991", "gamebot_")):
+        lv = door()
+        assert lv.handle(join(nick, "#example", colon=True), now=t) is None, nick
+    # Un prefisso non e' un suffisso: gamebot e' un umano.
+    assert door().handle(join("gamebot", "#example"), now=0)
+
+
+def test_own_join_with_collision_suffix_opens_the_quiet_minute():
+    # gamebot su Azzurra era «gamebot-991» (2026-11-22).
+    lv = door()
+    own = "12:00:00 < :gamebot-991!user@example.org JOIN :#example"
+    assert lv.handle(own, now=0) is None
+    assert lv.handle(join("tom", "#example"), now=30) is None
+    assert lv.handle(join("bob", "#example"), now=30)  # l'altro canale non tace
+    _, text = lv.handle(join("tom", "#example"), now=61)
+    assert text in disagio_for("tom")
+
+
+def test_one_per_nick_per_channel_every_six_hours():
+    lv = door()
+    assert lv.handle(join("tom", "#example"), now=0)
+    assert lv.handle(join("tom", "#example"), now=100) is None
+    assert lv.handle(join("TOM", "#example"), now=21599) is None
+    assert lv.handle(join("tom", "#example"), now=200)  # per canale
+    assert lv.handle(join("Tom", "#example"), now=21600)
+    assert love.JOIN_EVERY == 21600 or "LOVE_JOIN_EVERY" in os.environ
+
+
+def test_three_a_minute_per_channel():
+    lv = door()
+    outs = [lv.handle(join(f"n{i}", "#example"), now=i * 11) for i in range(5)]
+    assert [o is not None for o in outs] == [True, True, True, False, False]
+    assert lv.handle(join("n9", "#example"), now=50)  # l'altro canale ha i suoi 3
+    assert lv.handle(join("n5", "#example"), now=61)  # quello delle 0 e' uscito
+
+
+def test_burst_says_troppo_disagio_once_then_silence():
+    lv = door()
+    outs = [lv.handle(join(f"n{i}", "#example"), now=i) for i in range(5)]
+    assert all(outs[i][1] in disagio_for(f"n{i}") for i in range(3))
+    assert outs[3] is None  # tre al minuto
+    assert outs[4] == ("#example", outs[4][1]) and outs[4][1] in love.TROPPO_DISAGIO
+    # Dentro i 120 s: silenzio, anche una seconda raffica.
+    for i in range(5, 15):
+        assert lv.handle(join(f"m{i}", "#example"), now=i) is None, i
+    # L'ultima raffica (t=14) ha allungato il silenzio fino a 134.
+    assert lv.handle(join("late", "#example"), now=130) is None
+    assert lv.handle(join("calm", "#example"), now=140)
+    # L'altro canale non tace.
+    assert lv.handle(join("x", "#example"), now=20)
+
+
+def test_second_burst_within_ten_minutes_has_no_troppo():
+    lv = door()
+    outs = [lv.handle(join(f"a{i}", "#example"), now=i) for i in range(5)]
+    assert outs[4][1] in love.TROPPO_DISAGIO
+    # Raffica dopo il silenzio ma entro 10 minuti: nessun «troppo disagio».
+    outs = [lv.handle(join(f"b{i}", "#example"), now=300 + i) for i in range(10)]
+    assert not any(o and o[1] in love.TROPPO_DISAGIO for o in outs)
+    assert all(o is None for o in outs[4:])
+    # Passati i 10 minuti la riga torna.
+    outs = [lv.handle(join(f"c{i}", "#example"), now=700 + i) for i in range(5)]
+    assert outs[4][1] in love.TROPPO_DISAGIO
+
+
+def test_netsplit_comeback_is_not_an_arrival():
+    lv = door()
+    lv.handle("12:00:00 < :tom!~id@host QUIT :example.org example.org", now=0)
+    lv.handle("12:00:00 < :bob!~id@host QUIT :Quit: vado a casa.", now=0)
+    lv.handle("12:00:00 < :eve!~id@host QUIT :Ping timeout: 240 seconds", now=0)
+    assert lv.handle(join("tom", "#example"), now=100) is None
+    assert lv.handle(join("bob", "#example"), now=110)
+    assert lv.handle(join("eve", "#example"), now=120)
+
+
+def test_join_outside_onjoin_channels_is_ignored():
+    lv = door()
+    assert lv.handle(join("tom", "#example"), now=0) is None   # in chans, non in onjoin
+    lv = door(onjoin={"#example", "#example"})
+    assert lv.handle(join("tom", "#example"), now=0) is None   # in onjoin, non in chans
+    # Senza LOVE_ONJOIN non saluta nessuno.
+    assert love.Love(rng=random.Random(1), cooldown=0, chans=ONJOIN_CHANS,
+                     onjoin=set()).handle(join("tom", "#example"), now=0) is None
+    # LOVE_ONLY vale anche qui: !disagio confinato a #example, #example tace.
+    lv = door(only={"disagio": {"#example"}})
+    assert lv.handle(join("tom", "#example"), now=0) is None
+    assert lv.handle(join("tom", "#example"), now=10)
+    # E LOVE_SKIP.
+    lv = door(skip={"#example": {"disagio"}})
+    assert lv.handle(join("tom", "#example"), now=0) is None
+
+
+def test_onjoin_shares_deck_and_cooldown_with_the_command():
+    lv = door(cooldown=2)
+    assert lv.handle(join("tom", "#example"), now=100)
+    assert lv.handle(line("a", "#example", "!disagio"), now=101) is None  # cooldown
+    assert lv.handle(line("a", "#example", "!disagio"), now=102)
+    assert lv.handle(join("bob", "#example"), now=103) is None            # cooldown
+    # Stesso giro: comandi e ingressi pescano dallo stesso mazzo.
+    lv = door()
+    pool = love.POOLS["disagio"]
+    seen = []
+    for i in range(len(pool)):
+        if i % 3 == 0:
+            text = lv.handle(join(f"n{i}", "#example"), now=i * 30)[1]
+            text = text.replace(f"\x02n{i}\x02", "\x02a\x02")
+        else:
+            text = lv.handle(line("a", "#example", "!disagio"), now=i * 30)[1]
+        seen.append(text)
+    assert len(set(seen)) == len(pool)
+
+
+def test_privmsg_commands_unchanged_by_onjoin():
+    lv = door()
+    # Una PRIVMSG che contiene una riga di JOIN non e' un ingresso.
+    assert lv.handle(line("tom", "#example", "< :x!y@z JOIN #example"), now=0) is None
+    assert lv.handle(line("tom", "#example", "x 12:00:00 < :x!y@z JOIN :#example"), now=1) is None
+    _, text = lv.handle(line("vjt", "#example", "!love tom"), now=2)
+    assert text in {love.render(p, "vjt", "tom") for p in love.PHRASES}
+    _, text = lv.handle(line("vjt", "#example", "!slap gamebot"), now=3)
+    assert "vjt" in text and "gamebot" not in text
+    # Le righe in uscita del bot non sono ingressi.
+    assert lv.handle("12:00:00 > JOIN #example", now=4) is None
+
+
+def test_troppo_disagio_pool():
+    pool = love.TROPPO_DISAGIO
+    assert 5 <= len(pool) == len(set(pool)) <= 8
+    bad = re.compile(r"[\x00-\x1f\x7f{}]")
+    for p in pool:
+        assert not bad.search(p) and not p.startswith("/me "), p
+    assert "troppo" not in love.POOLS and love.parse("!troppo tom") is None
