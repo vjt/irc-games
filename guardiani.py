@@ -44,9 +44,8 @@ MASKS = {m.strip().lstrip("~").casefold() for m in os.environ.get(
     # vjt (2026-11-20): any ident under example.org. Its PTRs are vjt's own
     # vhosts (the guardians' included); grappa's pool has no rDNS there.
     "*@*.example.org,"
-    # The friends vjt trusts on #example (2026-11-11): tom, S~ (shinobi), gosub,
-    # nano.
-    "user@example.org,"
+    # The friends vjt trusts on #example (2026-11-11): tom, gosub, nano.
+    # S~'s bouncer mask removed (vjt 2026-11-22).
     "user@example.org,"
     "user@example.org,"
     "user@example.org,"
