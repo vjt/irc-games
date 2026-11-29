@@ -60,6 +60,12 @@
     background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
     padding: .55rem .8rem;
   }
+  /* the nun-hunting song on Radio Dio Maiale (vjt TG 18480, cover 18529) */
+  .song { display: flex; align-items: center; gap: .8rem; margin: -1.2rem 0 2rem; padding: .55rem; text-decoration: none;
+    color: var(--dim); font-size: .84rem; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  .song:hover { border-color: var(--gold); }
+  .song img { width: 72px; height: 72px; border-radius: 4px; flex: none; }
+  .song b { display: block; color: var(--gold); font-size: .78rem; text-transform: uppercase; letter-spacing: .1em; }
   h2 {
     font-size: .82rem; text-transform: uppercase; letter-spacing: .12em;
     color: var(--dim); font-weight: 600; margin: 0 0 .7rem;
@@ -264,7 +270,10 @@
   </section>
 
   <p class="join">Si gioca in canale: <a href="https://irc.sniffo.org/?go=azzurra/sniffo">apri #sniffo con grappa</a>, aspetta che passi una suora e spara.</p>
-  <p class="join">La colonna sonora: <a href="https://radio.diomaiale.com/sparo-alle-suore">«Sparo alle suore» su Radio Dio Maiale</a>.</p>
+  <a class="song" href="https://radio.diomaiale.com/sparo-alle-suore">
+    <img src="/suore/sparo-alle-suore.webp" width="240" height="240" alt="Copertina di «Sparo alle suore (per il loro bene)»">
+    <span><b>La colonna sonora</b>«Sparo alle suore (per il loro bene)», la canzone di Sorella Sara la Cacciatrice: ascoltala su Radio Dio Maiale ▶</span>
+  </a>
 
   <h2 id="come-si-gioca">Come si gioca</h2>
   <section class="howto">
