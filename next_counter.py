@@ -72,9 +72,9 @@ REPO_URL = "https://github.com/example/project/issues/"
 OPTIONS = {
     "search":      (383,  "Ricerca in finestra + storico di rete"),
     "multilingua": (362,  "cicchetto multilingua (it/fr/es/de)"),
-    "encryption":  (65,   "Cifratura end-to-end dei messaggi privati"),
-    # `radio` (#682) was RETIRED from the ballot on vjt's order (19:56,
-    # #example): it shipped, so it is no longer a "cosa facciamo dopo". Votes
+    # `radio` (#682) and `encryption` (#65) were RETIRED from the ballot on
+    # vjt's order (#example): they shipped, so they are no longer a "cosa
+    # facciamo dopo". Votes
     # already cast for it are not silently reassigned -- tally() drops a slug
     # that left the ballot, by design.
     # Scope: grappa SPEAKING IRCv3 to clients that connect to it, not
@@ -98,8 +98,6 @@ OPTIONS = {
 # vote lost to vocabulary is a vote lost for nothing.
 ALIASES = {
     "i18n": "multilingua", "multilingual": "multilingua", "l10n": "multilingua",
-    "e2ee": "encryption", "e2e": "encryption", "omemo": "encryption",
-    "cifratura": "encryption", "crittografia": "encryption",
     "ircv3-listener": "ircv3", "listener": "ircv3",
     "ricerca": "search", "lua": "scripting", "luerl": "scripting",
     "promex": "prometheus", "telemetria": "prometheus",
