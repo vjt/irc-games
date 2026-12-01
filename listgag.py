@@ -130,7 +130,11 @@ def strip_address(text):
 # in bot.py). LIST_PAYLOAD is a comma-separated list.
 PAYLOAD_FILES = [p.strip() for p in os.environ.get(
     "LIST_PAYLOAD",
-    "rickroll.mp4,rickroll-universal.mp4,mosconi-universal.mp4",
+    "rickroll.mp4,rickroll-universal.mp4,mosconi-universal.mp4,"
+    # Radio Dio Maiale idents (vjt 2026-12-01): Madonna ladra and the gods
+    # tuned to the radio, re-encoded like the others (H.264 Main 3.1, AAC).
+    "madonna-ladra-1-universal.mp4,madonna-ladra-2-universal.mp4,"
+    "dei-tunedto-acid-universal.mp4,dei-tunedto-electropop-universal.mp4",
 ).split(",") if p.strip()]
 
 
