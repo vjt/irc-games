@@ -147,7 +147,6 @@ window.DISAGIO = [
 "{to} va pleurer dix minutes aux toilettes du bureau, mais pense à badger la sortie",
 "{to} demande une augmentation : on lui offre une plante. Déjà morte",
 "{to} cuit ses pâtes dans la bouilloire et les mange avec une cuillère à café",
-"{to} a acheté une table de chevet Ikea en 2017. La table de chevet, c’est toujours le carton",
 "{to} lance une machine avec juste le pyjama dedans, et le remet encore humide",
 "{to} renifle ses t-shirts pour choisir lequel mettre. Le moins pire gagne, mais reste pire",
 "{to} laisse un avis une étoile sur son propre anniversaire",

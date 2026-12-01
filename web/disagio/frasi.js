@@ -147,7 +147,6 @@ window.DISAGIO = [
 "{to} va in bagno al lavoro a piangere dieci minuti, ma timbra l'uscita",
 "{to} chiede un aumento: gli danno una pianta. Gia' morta",
 "{to} cuoce la pasta nel bollitore elettrico e la mangia col cucchiaino del caffe'",
-"{to} ha comprato un comodino Ikea nel 2017. Il comodino e' ancora la scatola",
 "{to} fa una lavatrice con dentro solo il pigiama, e se lo rimette umido",
 "{to} annusa le magliette per scegliere quale mettere. Vince la meno peggio, che e' comunque peggio",
 "{to} lascia una recensione da una stella al proprio compleanno",

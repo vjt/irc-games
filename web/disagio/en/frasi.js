@@ -147,7 +147,6 @@ window.DISAGIO = [
 "{to} goes to cry in the office bathroom for ten minutes, but clocks out first",
 "{to} asks for a raise and gets a plant. Already dead",
 "{to} cooks pasta in the electric kettle and eats it with a coffee spoon",
-"{to} bought an IKEA nightstand in 2017. The nightstand is still the box",
 "{to} runs a wash with nothing in it but the pajamas, then puts them back on damp",
 "{to} sniffs T-shirts to decide which one to wear. The least bad one wins, which is still bad",
 "{to} leaves a one-star review of their own birthday",

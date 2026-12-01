@@ -147,7 +147,6 @@ window.DISAGIO = [
 "{to} va al baño del trabajo a llorar diez minutos, pero antes marca la salida",
 "{to} pide un aumento: le regalan una planta. Ya muerta",
 "{to} cocina la pasta en el hervidor eléctrico y se la come con la cucharita del café",
-"{to} compró una mesita de noche de Ikea en 2017. La mesita sigue siendo la caja",
 "{to} pone una lavadora solo con el pijama dentro, y se lo vuelve a poner húmedo",
 "{to} huele las camisetas para elegir cuál ponerse. Gana la menos peor, que sigue siendo peor",
 "{to} le deja una reseña de una estrella a su propio cumpleaños",
