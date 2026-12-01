@@ -1,9 +1,8 @@
 """Invarianti del !list warez-gag dopo il restyle verosimile (vjt 2026-09-12).
 
 Il gag deve "sembrare vero": nomi scene plausibili, taglie coerenti col
-contenuto, e bestemmie presenti ma non prepotenti — 2 righe su 3, a volte
-tutte e tre, mai zero (altrimenti la battuta non atterra) e mai il vecchio
-tag CAPS in mezzo a ogni riga.
+contenuto. Bestemmie tolte del tutto il 2026-12-01 (vjt: la gente scappa e
+non scarica).
 
 Poi il wiring `xdcc send #N` -> DCC del rickroll (vjt 2026-09-12): gli XDCC
 leecher lo mandano in QUERY al bot, gli umani in canale; entrambi ricevono lo
@@ -19,7 +18,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import listgag  # noqa: E402
 
-BEST = re.compile(r"dio|madonna|cristo|porco|porca|gesu", re.I)
+BEST = re.compile(r"porc[oa]|madonn|cristo|gesu|(?<![a-z])dio", re.I)
 PACK = re.compile(r"^#(\d)  (\d+)x \[([0-9.]+[MG])\] (\S+)$")
 # la stessa regola di bot.py: il payload deve poter passare come nome DCC.
 DCC_NAME = re.compile(r"[A-Za-z0-9._-]{1,80}\Z")
@@ -54,16 +53,21 @@ def test_shape_and_sizes():
             assert size in SIZE_BY_TITLE[title], (name, size)
 
 
-def test_bestemmia_level():
+def test_no_bestemmie():
+    """vjt 2026-12-01: «togliere le bestemmie da elitewarez, la gente scappa e
+    non scarica». Ne' nei nomi dei pack, ne' nell'@find, ne' nelle frasi."""
     rng = random.Random(2)
-    seen = set()
     for _ in range(500):
         lines, _names = listgag.build_dump(rng)
-        packs = [l for l in lines if l.startswith("#")]
-        n = sum(1 for l in packs if BEST.search(l))
-        assert 2 <= n <= 3, (n, packs)  # presente ma non prepotente, mai zero
-        seen.add(n)
-    assert seen == {2, 3}, seen  # entrambi i regimi escono
+        for l in lines:
+            assert not BEST.search(l), l
+        name, _size = listgag.build_find(rng, "Matrix.1999")
+        assert not BEST.search(name), name
+    pools = (listgag.THROTTLE_LINES, listgag.REQUEST_LINES, listgag.DONE_LINES,
+             listgag.TIMEOUT_LINES, listgag.ERROR_LINES, [listgag.FIND_EMPTY_LINE],
+             listgag.CLEAN_GROUPS)
+    for line in (l for pool in pools for l in pool):
+        assert not BEST.search(line), line
 
 
 def test_invite_line():
@@ -365,8 +369,8 @@ if __name__ == "__main__":
     print("ok: catalogo solo film recenti, no software, LEGEND vuota")
     test_shape_and_sizes()
     print("ok: 3 pack a dump, nomi senza spazi, taglie dal pool del titolo")
-    test_bestemmia_level()
-    print("ok: 2-3 bestemmie a dump, mai zero, entrambi i regimi")
+    test_no_bestemmie()
+    print("ok: zero bestemmie, pack, @find e frasi")
     test_invite_line()
     print("ok: riga invito senza /msg hard-coded")
     test_payload_is_a_valid_dcc_name()

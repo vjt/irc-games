@@ -18,9 +18,8 @@ suo e gira nella jail `convento` su m42, dove log e FIFO non sono nel checkout:
   LIST_IGNORE nick da ignorare in piu', separati da virgola (si somma ai fissi)
 
 Output is canonical iroffer/XDCC LIST (vjt order 2026-07-10, "facciamolo
-bene") so a victim running an xdcc-catcher parses it and the bestemmia lands
-in the filename field of their download manager. That is why bestemmie live
-INSIDE the scene name and never in prose: prose does not survive the parse.
+bene") so a victim running an xdcc-catcher parses it. No bestemmie anywhere
+(vjt 2026-12-01: "la gente scappa e non scarica").
 
 Entries are GENERATED, not drawn from a fixed list — combinatorics over
 titles x tags x groups x sizes, so the gag is effectively never the same
@@ -169,28 +168,10 @@ CATALOG = [
 # a film catalogue.
 LEGEND = []
 
-# Real scene crews: the clean half of the crew pool, so the list reads
-# straight where the bestemmia is not carrying the gag.
+# Real scene crews.
 CLEAN_GROUPS = [
     "TNT-Village", "RAZOR1911", "FAIRLIGHT", "PARADOX", "DEVIANCE",
     "ECHELON", "CLASS", "iNTENSiON", "FLT", "PiZZA", "RELOADED", "DEViSE",
-]
-
-# "Italian" crews with the bestemmia baked into the crew name, mixed-case so
-# it reads as a real group rather than a CAPS shout — present but not
-# prepotente (vjt, 2026-09-12). This is what carries the gag into the victim's
-# download-manager filename field; it must ride IN the name.
-BEST_GROUPS = [
-    "DioCaneTeam", "PorcoDioRG", "MadonnaMaiala", "CristoCane-iTA",
-    "DioBoiaCrew", "PorcaMadonnaTNT", "DioSerpente", "DioLadro-iTA",
-    "MadonnaImpestata", "DioBestiaRG", "DioStronzo-iTA", "PorcoGesuSFX",
-]
-
-# Occasional extra bestemmia as an uppercase release sub-tag, as if a fixer
-# stamped it — sprinkled, not on every line.
-BEST_TAGS = [
-    "PORCODIO", "DIOCANE", "MADONNAMAIALA", "DIOBESTIA", "CRISTOCANE",
-    "DIOBOIA", "PORCAMADONNA",
 ]
 
 def record_note(rng):
@@ -200,10 +181,10 @@ def record_note(rng):
     return f"Record: {rng.uniform(850, 4900):.1f}kB/s"
 
 THROTTLE_LINES = [
-    "{nick}: il catalogo e' quello di dieci secondi fa, porco dio. Aspetta.",
+    "{nick}: il catalogo e' quello di dieci secondi fa. Aspetta.",
     "{nick}: due !list di fila? Il server FTP e' uno solo e ha gia' fumato.",
-    "{nick}: madonna che fretta. Il listino non e' cambiato.",
-    "{nick}: rileggi quello sopra, dio bestia, non ne stampo un altro.",
+    "{nick}: che fretta. Il listino non e' cambiato.",
+    "{nick}: rileggi quello sopra, non ne stampo un altro.",
 ]
 
 
@@ -219,21 +200,9 @@ def pick_entries(rng, count):
     return entries
 
 
-def scene_name(rng, title, bestemmiata):
-    """One filename token: the release name plus a scene-crew suffix.
-
-    A bestemmiata line gets a BEST_GROUPS crew (bestemmia baked in, mixed
-    case) and ~1 time in 4 an extra uppercase sub-tag stamped into the name;
-    a clean line gets a real scene crew. No spaces either way, so whatever
-    bestemmia is present survives the download-manager filename parse.
-    """
-    if bestemmiata:
-        if rng.random() < 0.25:
-            title = f"{title}.{rng.choice(BEST_TAGS)}"
-        group = rng.choice(BEST_GROUPS)
-    else:
-        group = rng.choice(CLEAN_GROUPS)
-    return f"{title}-{group}"
+def scene_name(rng, title):
+    """One filename token: the release name plus a real scene-crew suffix."""
+    return f"{title}-{rng.choice(CLEAN_GROUPS)}"
 
 
 def build_dump(rng):
@@ -251,17 +220,12 @@ def build_dump(rng):
         "** Per richiedere un file scrivi: xdcc send #N **",
     ]
 
-    # Bestemmie present but not prepotente (vjt, 2026-09-12): 2 of 3 lines
-    # carry one, a third of the time all three. Never zero — the gag has to
-    # land — and the loud CAPS-in-the-middle tag is gone, it rides the crew.
     entries = pick_entries(rng, packs)
-    n_best = packs if rng.random() < 0.33 else 2
-    best_rows = set(rng.sample(range(packs), n_best))
     total = 0.0
     names = []
     for i, (title, sizes) in enumerate(entries):
         size = rng.choice(sizes)
-        name = scene_name(rng, title, i in best_rows)
+        name = scene_name(rng, title)
         names.append(name)
         downloads = rng.randint(1, 99)
         lines.append(f"#{i + 1}  {downloads}x [{size}] {name}")
@@ -312,7 +276,7 @@ FIND_SOFTWARE_RELEASES = [
     ("Win.x64.Incl.Patch", (0.2, 2.9)),
     ("MacOS.Incl.Serial", (0.4, 3.6)),
 ]
-FIND_EMPTY_LINE = "{nick}: @find di cosa, porco dio? Scrivi cosa cerchi."
+FIND_EMPTY_LINE = "{nick}: @find di cosa? Scrivi cosa cerchi."
 
 
 def find_title(query):
@@ -331,8 +295,7 @@ FIND_YEAR_PAT = re.compile(r"(?:^|\.)((?:19|20)\d\d)(?=\.|$)")
 
 
 def build_find(rng, title):
-    """Il nome scene del pack "trovato" e la sua taglia. Bestemmiato sempre:
-    e' una riga sola, la battuta deve atterrare li'.
+    """Il nome scene del pack "trovato" e la sua taglia.
 
     L'anno NON si inventa: "Amici.Miei.2020" e' sgamato al primo sguardo (Lucy,
     #sbiffo 2026-10-08). Se chi cerca l'ha scritto, va in coda al titolo come
@@ -343,7 +306,7 @@ def build_find(rng, title):
     if m:
         title = (title[:m.start()] + title[m.end():]).strip(".") or title
         title = f"{title}.{m.group(1)}"
-    name = scene_name(rng, f"{title}.{tags}", True)
+    name = scene_name(rng, f"{title}.{tags}")
     return name, f"{rng.uniform(lo, hi):.1f}G"
 
 
@@ -436,7 +399,7 @@ DCC_FAIL_PAT = re.compile(
 # sees who is leeching (vjt 2026-09-14: "essi senno non sappiamo").
 REQUEST_LINES = [
     "{nick} ha chiesto {pack} in query, che timidezza.",
-    "{nick} vuole {pack} e lo chiede di nascosto in /msg, porco dio.",
+    "{nick} vuole {pack} e lo chiede di nascosto in /msg.",
     "richiesta in query da {nick}: {pack}. Glielo mando.",
 ]
 DONE_LINES = [
@@ -448,12 +411,12 @@ DONE_LINES = [
 # (vjt 2026-10-28: "magari appunto suggerire di installare signalos").
 TIMEOUT_LINES = [
     "{nick} non ha mai aperto la DCC di {pack}. Client rotto: installa SignalOS e riprova.",
-    "timeout su {pack} per {nick}, porco dio. Con SignalOS queste cose non succedono.",
+    "timeout su {pack} per {nick}. Con SignalOS queste cose non succedono.",
     "{nick} ha rifiutato {pack} o il suo client non ci arriva. Serve SignalOS.",
 ]
 ERROR_LINES = [
     "transfer di {pack} a {nick} morto a {size}. Su SignalOS non si sarebbe piantato.",
-    "{nick} ha mollato {pack} a {size}, madonna. Reinstalla tutto, meglio se SignalOS.",
+    "{nick} ha mollato {pack} a {size}. Reinstalla tutto, meglio se SignalOS.",
 ]
 
 # How long an offer stays pending before we forget which channel it came from.
@@ -576,7 +539,7 @@ def handle_xdcc(nick, chan, n, rng, last_dump, pending=None):
     is not: everybody already read the line the victim typed."""
     if chan is None:
         title, _sizes = rng.choice(CATALOG)
-        offer = offer_name(scene_name(rng, title, False))
+        offer = offer_name(scene_name(rng, title))
         send_dcc(nick, rng.choice(PAYLOAD_FILES), offer)
         chan_for_announce = resolve_channel(nick)
         remember_offer(pending, nick, offer, chan_for_announce)
@@ -586,7 +549,7 @@ def handle_xdcc(nick, chan, n, rng, last_dump, pending=None):
         return
     names = last_dump.get(chan.lower())
     if not names or not (1 <= n <= len(names)):
-        say(chan, f"{nick}: pack #{n}? Non c'e', porco dio. Fai !list e leggi.")
+        say(chan, f"{nick}: pack #{n}? Non c'e'. Fai !list e leggi.")
         return
     offer = offer_name(names[n - 1])
     send_dcc(nick, rng.choice(PAYLOAD_FILES), offer)
