@@ -51,6 +51,8 @@ MASKS = {m.strip().lstrip("~").casefold() for m in os.environ.get(
     "nano@epstein.bar,"
     # Lucy (vjt 2026-11-22), her IRCnet SASL cloak.
     "lucy@lucy.users.ircnet.com,"
+    # bgbstk (vjt 2026-12-01).
+    "bigbastik@bigbastik.it,"
     "*@stasenzpensier.afammo.cc,"
     # cristobot (vjt 2026-11-21): any ident under diomaiale.com, its vhosts.
     "*@*.diomaiale.com,"

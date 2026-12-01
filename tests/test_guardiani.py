@@ -13,7 +13,7 @@ AMB = "Ambrogio!~ambrogio@ci.pensa.ambrogio.con.la.grappa.chat"
 EVIL = "pippo!~pippo@evil.example"
 FAKE = "vjt!~antani@evil.example"
 TOM = "tom!tom@tom.dev.irc.it"
-SHINOBI = "S~!uid702845@id-702845.ilkley.irccloud.com"
+BGBSTK = "bgbstk!bigbastik@bigbastik.it"
 GOSUB = "gosub!_gosub@stop.endsub.it"
 
 
@@ -171,7 +171,7 @@ def test_bitch_friend_opping_friend_stays(monkeypatch):
 
 
 def test_friends_are_opped_on_join():
-    for src in (TOM, SHINOBI, GOSUB):
+    for src in (TOM, BGBSTK, GOSUB):
         w, gd = setup()
         nick = src.partition("!")[0]
         assert run(w, gd, L(src, "JOIN #c")) == [f"RAW:guard MODE #c +o {nick}"]
