@@ -15,11 +15,11 @@
   const more = document.getElementById("dis-more");
   document.getElementById("dis-total").textContent = FRASI.length;
 
-  // Empty field: the misery lands on "someone", in the page's language.
+  // Empty field: the misery lands on "someone", in the page's language; in Italian on gino (vjt).
   const QUALCUNO = {
-    it: "qualcuno", en: "someone", es: "alguien", fr: "quelqu'un",
+    it: "gino", en: "someone", es: "alguien", fr: "quelqu'un",
     pt: "alguém", ru: "кто-то", ja: "誰か", zh: "某人",
-  }[(document.documentElement.lang || "it").slice(0, 2)] || "qualcuno";
+  }[(document.documentElement.lang || "it").slice(0, 2)] || "gino";
 
   function nick() {
     return nickIn.value.trim() || QUALCUNO;

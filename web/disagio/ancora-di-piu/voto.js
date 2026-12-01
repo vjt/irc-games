@@ -58,7 +58,7 @@
   }
   // Same substitution as app.js; split/join so a "$&" in the nick stays as typed.
   function rendi(testo) {
-    return testo.split("{to}").join(nick() || "qualcuno");
+    return testo.split("{to}").join(nick() || "gino");  // as on the home page (vjt)
   }
 
   // coda[0] is on screen. «salta» sends it to the back; a vote drops it.
