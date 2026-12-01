@@ -37,13 +37,26 @@
   }
   nickIn.addEventListener("change", salva);
 
-  // Same rule as love.py's pick(): never the one shown last.
+  // A deck, not a die (vjt): every phrase once before any comes back, across reloads too. What was
+  // shown stays in this browser as a hash of its text, so adding or removing phrases keeps the rest
+  // seen. All seen: the deck starts over, never with the one shown last.
+  const VISTE = "disagio.viste";
+  const hash = (s) => { let x = 5381; for (let k = 0; k < s.length; k++) x = (x * 33 ^ s.charCodeAt(k)) >>> 0; return x.toString(36); };
+  let viste;
+  try { viste = new Set(JSON.parse(localStorage.getItem(VISTE) || "[]")); } catch (e) { viste = new Set(); }
   let ultima = -1;
   function pesca() {
-    if (FRASI.length < 2) return 0;
-    let i;
-    do { i = Math.floor(Math.random() * FRASI.length); } while (i === ultima);
+    const tutte = FRASI.map(function (_, i) { return i; });
+    let resto = tutte.filter(function (i) { return !viste.has(hash(FRASI[i])); });
+    if (!resto.length) {
+      viste.clear();
+      resto = tutte.filter(function (i) { return i !== ultima; });
+      if (!resto.length) resto = tutte;
+    }
+    const i = resto[Math.floor(Math.random() * resto.length)];
+    viste.add(hash(FRASI[i]));
     ultima = i;
+    try { localStorage.setItem(VISTE, JSON.stringify(Array.from(viste))); } catch (e) { /* no storage */ }
     return i;
   }
 
