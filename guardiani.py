@@ -54,6 +54,8 @@ MASKS = {m.strip().lstrip("~").casefold() for m in os.environ.get(
     # bgbstk (vjt 2026-12-01).
     "bigbastik@bigbastik.it,"
     "*@stasenzpensier.afammo.cc,"
+    # sarahbean (vjt 2026-12-02).
+    "sara@protettrice.delle.suo.re,"
     # cristobot (vjt 2026-11-21): any ident under diomaiale.com, its vhosts.
     "*@*.diomaiale.com,"
     "ambrogio@ci.pensa.ambrogio.con.la.grappa.chat,"
