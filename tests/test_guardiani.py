@@ -15,6 +15,7 @@ FAKE = "vjt!~antani@evil.example"
 TOM = "tom!user@example.org"
 player = "player!user@example.org"
 GOSUB = "gosub!user@example.org"
+SARAH = "player!user@example.org"
 
 
 def L(src, rest):
@@ -171,7 +172,7 @@ def test_bitch_friend_opping_friend_stays(monkeypatch):
 
 
 def test_friends_are_opped_on_join():
-    for src in (TOM, player, GOSUB):
+    for src in (TOM, player, GOSUB, SARAH):
         w, gd = setup()
         nick = src.partition("!")[0]
         assert run(w, gd, L(src, "JOIN #c")) == [f"RAW:guard MODE #c +o {nick}"]
