@@ -5,7 +5,9 @@
 #
 # I guardiani di vjt su IRCnet (vjt, 2026-11-05 03:30): Ambrogio e Mike oppano
 # vjt dove sono op e kickano chi deoppa o kicka vjt o loro due. Un processo,
-# due bot: ognuno agisce solo dalla sua FIFO su quello che vede il suo log.
+# piu' bot: ognuno agisce solo dalla sua FIFO su quello che vede il suo log.
+# cicciolona e' la terza guardiana (vjt, #disagio 2026-12-03 22:38); la sua
+# mask ricade gia' in *@*.grappa.chat.
 # Identita' = user@host (GUARD_MASKS in guardiani.py), mai il nick.
 . /etc/rc.subr
 name="ambrogio_guardiani"
@@ -17,8 +19,8 @@ procname="/usr/local/bin/python3.11"
 command="/usr/sbin/daemon"
 daemon_pidfile="${pidfile%.pid}.daemon.pid"
 command_args="-f -R 5 -P ${daemon_pidfile} -p ${pidfile} -u convento -o /var/log/convento/guardiani.log -t ambrogio-guardiani \
-  /usr/bin/env GUARD_LOG=/var/log/convento/ambrogio.ircnet.log,/var/log/convento/mike.ircnet.log \
-  GUARD_FIFO=/var/run/convento/ambrogio.ircnet.send,/var/run/convento/mike.ircnet.send \
+  /usr/bin/env GUARD_LOG=/var/log/convento/ambrogio.ircnet.log,/var/log/convento/mike.ircnet.log,/var/log/convento/cicciolona.log \
+  GUARD_FIFO=/var/run/convento/ambrogio.ircnet.send,/var/run/convento/mike.ircnet.send,/var/run/convento/cicciolona.send \
   GUARD_BITCH=#ritardo,#disagio \
   /usr/local/bin/python3.11 -u /opt/irc-games/guardiani.py"
 # Stesso mietitore degli altri sidecar: daemon(8) fa da supervisore e rc.subr

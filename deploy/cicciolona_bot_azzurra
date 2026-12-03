@@ -1,0 +1,76 @@
+#!/bin/sh
+# PROVIDE: cicciolona_bot_azzurra
+# REQUIRE: NETWORKING
+# KEYWORD: shutdown
+#
+# cicciolona su Azzurra, in #sbiffo #sniffo #porcodio: stessa diva di
+# cicciolona_bot (IRCnet), stesso indirizzo e stesso vhost. Ordine di vjt
+# (#disagio, 2026-12-03 22:37). Nick non registrato, niente NickServ:
+# .env.convento e' vuoto apposta, bot.trust.cicciolona pure.
+#
+# IRC_BIND: fffc::c1cc ha il PTR cicciolina.si.ag.grappa.chat (AAAA su
+# Cloudflare, zona grappa.chat; PTR via `netcup rdns ipv6 set`).
+. /etc/rc.subr
+name="cicciolona_bot_azzurra"
+rcvar="cicciolona_bot_azzurra_enable"
+load_rc_config "$name"
+: ${cicciolona_bot_azzurra_enable:="NO"}
+pidfile="/var/run/convento/cicciolona_azzurra.pid"
+# daemon(8) scrive nel pidfile il pid del FIGLIO: senza procname sull'interprete
+# `status` dice «is not running» col bot vivo e `stop` non ammazza niente.
+procname="/usr/local/bin/python3.11"
+command="/usr/sbin/daemon"
+daemon_pidfile="${pidfile%.pid}.daemon.pid"
+command_args="-f -R 5 -P ${daemon_pidfile} -p ${pidfile} -u convento -o /var/log/convento/cicciolona_azzurra.stdout.log -t cicciolona-azzurra \
+  /usr/bin/env IRC_BIND=2a03:4000:20:2d3:fffc::c1cc IRC_HOST=irc.azzurra.chat \
+  IRC_NICK=cicciolona IRC_IDENT=ilona IRC_REAL='Onorevole, prego' \
+  BOT_LOG=/var/log/convento/cicciolona_azzurra.log BOT_FIFO=/var/run/convento/cicciolona_azzurra.send \
+  BOT_TRUST=/opt/convento/bot.trust.cicciolona BOT_ENV=/opt/convento/.env.convento \
+  BOT_STARTUP=/opt/convento/bot.startup.cicciolona.azzurra BOT_DM_REJECT= \
+  /usr/local/bin/python3.11 -u /opt/convento/bot.py"
+# daemon(8) fa da supervisore e rc.subr insegue il FIGLIO (procname), quindi uno
+# stop che trova il python gia' morto lascia vivo il supervisore col suo pidfile:
+# lo start dopo muore con «process already running» e il sidecar resta giu' in
+# silenzio (visto su convento_suore, 2026-09-11 23:33). -P da' al supervisore un
+# pidfile suo, e l'hook qui sotto lo miete sia dopo stop che prima di start.
+start_precmd="convento_reap_supervisor"
+stop_postcmd="convento_reap_supervisor"
+convento_reap_supervisor()
+{
+	[ -r "${daemon_pidfile}" ] || return 0
+	_dpid=$(cat "${daemon_pidfile}" 2>/dev/null)
+	case "${_dpid}" in
+	''|*[!0-9]*)	rm -f "${daemon_pidfile}"; return 0 ;;
+	esac
+	if kill -0 "${_dpid}" 2>/dev/null; then
+		# figlio vivo = supervisore sano: giu' le mani, ci pensa rc.subr a
+		# dire «already running».
+		if [ -r "${pidfile}" ] && kill -0 "$(cat ${pidfile} 2>/dev/null)" 2>/dev/null; then
+			return 0
+		fi
+		kill -TERM "${_dpid}" 2>/dev/null
+		sleep 1
+		kill -0 "${_dpid}" 2>/dev/null && kill -KILL "${_dpid}" 2>/dev/null
+	fi
+	rm -f "${daemon_pidfile}" "${pidfile}"
+}
+
+# Con -R il supervisore rigenera il figlio dopo 5s, quindi uno stop che
+# ammazza solo il python non ferma niente: il supervisore muore PRIMA
+# (daemon(8) inoltra il TERM al figlio e se ne va), e rc.subr trova il
+# campo gia sgombro. Ordine di vjt 2026-09-19: "rendilo resilient convento".
+stop_precmd="convento_kill_supervisor"
+convento_kill_supervisor()
+{
+	[ -r "${daemon_pidfile}" ] || return 0
+	_dpid=$(cat "${daemon_pidfile}" 2>/dev/null)
+	case "${_dpid}" in
+	''|*[!0-9]*)	return 0 ;;
+	esac
+	kill -TERM "${_dpid}" 2>/dev/null
+	sleep 2
+	kill -0 "${_dpid}" 2>/dev/null && kill -KILL "${_dpid}" 2>/dev/null
+	return 0
+}
+
+run_rc_command "$1"
