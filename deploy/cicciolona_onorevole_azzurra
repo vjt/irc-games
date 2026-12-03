@@ -3,8 +3,8 @@
 # REQUIRE: cicciolona_bot_azzurra
 # KEYWORD: shutdown
 #
-# Il comando !onorevole dietro a cicciolona (cicciolona.py): tailla il log del
-# bot e risponde sulla sua FIFO, in #disagio e #cybernet. Niente stato su disco.
+# Il comando !onorevole dietro a cicciolona (diva.py, frasi in cicciolona.json): tailla il log del
+# bot e risponde sulla sua FIFO, in #sbiffo, #sniffo e #porcodio (Azzurra). Niente stato su disco.
 . /etc/rc.subr
 name="cicciolona_onorevole_azzurra"
 rcvar="cicciolona_onorevole_azzurra_enable"
@@ -16,10 +16,11 @@ procname="/usr/local/bin/python3.11"
 command="/usr/sbin/daemon"
 daemon_pidfile="${pidfile%.pid}.daemon.pid"
 command_args="-f -R 5 -P ${daemon_pidfile} -p ${pidfile} -u convento -o /var/log/convento/onorevole_azzurra.log -t cicciolona-onorevole-azzurra \
-  /usr/bin/env CICCIO_LOG=/var/log/convento/cicciolona_azzurra.log \
-  CICCIO_FIFO=/var/run/convento/cicciolona_azzurra.send \
-  'CICCIO_CHANS=#sbiffo,#sniffo,#porcodio' \
-  /usr/local/bin/python3.11 -u /opt/irc-games/cicciolona.py"
+  /usr/bin/env DIVA_LOG=/var/log/convento/cicciolona_azzurra.log \
+  DIVA_FIFO=/var/run/convento/cicciolona_azzurra.send \
+  'DIVA_CHANS=#sbiffo,#sniffo,#porcodio' \
+  DIVA_CMD=onorevole DIVA_LINES=/opt/irc-games/cicciolona.json \
+  /usr/local/bin/python3.11 -u /opt/irc-games/diva.py"
 # daemon(8) fa da supervisore e rc.subr insegue il FIGLIO (procname), quindi uno
 # stop che trova il python gia' morto lascia vivo il supervisore col suo pidfile:
 # lo start dopo muore con «process already running» e il sidecar resta giu' in
