@@ -61,6 +61,9 @@ MASKS = {m.strip().lstrip("~").casefold() for m in os.environ.get(
     "user@example.org,"
     # moana, guardiana (vjt 2026-12-03).
     "user@example.org,"
+    # VanBasten and Rijkaard (vjt, #example 2026-12-04).
+    "user@example.org,"
+    "botto@2001:db8::2,"
     "user@example.org").split(",") if m.strip()}
 
 BITCH = {c.strip().casefold() for c in os.environ.get("GUARD_BITCH", "").split(",")
