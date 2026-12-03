@@ -59,6 +59,8 @@ MASKS = {m.strip().lstrip("~").casefold() for m in os.environ.get(
     # gamebot (vjt 2026-11-21): any ident under example.org, its vhosts.
     "*@*.example.org,"
     "user@example.org,"
+    # moana, guardiana (vjt 2026-12-03).
+    "user@example.org,"
     "user@example.org").split(",") if m.strip()}
 
 BITCH = {c.strip().casefold() for c in os.environ.get("GUARD_BITCH", "").split(",")
