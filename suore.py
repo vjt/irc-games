@@ -227,7 +227,11 @@ ZWSP = "​"
 
 # Le teste, come rex le varia a ogni comparsa. La croce è la suora.
 HEADS = ["†", "✝", "☨", "†", "✞"]
-CALLS = ["AVE MARIA!", "ave maria!", "ORA PRO NOBIS!", "SANTA SUBITO!", "SIA LODATO!"]
+# Rinnovate il 2026-12-07 (vjt, #example): per rompere gli highlight di chi le aspettava, e perché a
+# dicembre servono le suore di Natale.
+CALLS = ["TU SCENDI DALLE STELLE!", "astro del ciel!", "ADESTE FIDELES!", "E' NATO IL BAMBINELLO!",
+         "VENITE ADOREMUS!", "PACE IN TERRA!", "OSANNA!", "DOMINUS VOBISCUM!", "E CON IL TUO SPIRITO!",
+         "BUON NATALE, FRATELLI!"]
 
 # La suora dorata. NON è di rex: nel log di #example non compare mai, e la spec
 # lo dice. È un'aggiunta chiesta da peluche e approvata da vjt (#example
