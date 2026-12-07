@@ -51,7 +51,9 @@ MASKS = {m.strip().lstrip("~").casefold() for m in os.environ.get(
     "user@example.org,"
     # Lucy (vjt 2026-11-22), her IRCnet SASL cloak.
     "user@example.org,"
-    # player's masks removed (vjt, #example 2026-12-07 23:56).
+    # player's mask removed (vjt, #example 2026-12-07 23:56).
+    # player (vjt 2026-11-21), any ident on her host.
+    "*@example.org,"
     # player (vjt 2026-12-02).
     "user@example.org,"
     # gamebot (vjt 2026-11-21): any ident under example.org, its vhosts.

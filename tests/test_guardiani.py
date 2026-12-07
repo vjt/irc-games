@@ -191,8 +191,16 @@ def test_vjt_any_ident_under_grappa_chat():
 
 
 def test_player_is_an_outsider_again():
-    # vjt 2026-12-07: player's masks out of the trust.
-    for src in (player, "x!user@example.org"):
+    # vjt 2026-12-07: player's mask out of the trust.
+    w, gd = setup()
+    assert run(w, gd, L(player, "JOIN #c")) == []
+
+
+def test_player_any_ident_but_only_that_host():
+    w, gd = setup()
+    assert run(w, gd, L("x!user@example.org", "JOIN #c")) == [
+        "RAW:guard MODE #c +o x"]
+    for src in ("x!user@example.org", "x!user@example.org"):
         w, gd = setup()
         assert run(w, gd, L(src, "JOIN #c")) == []
 
