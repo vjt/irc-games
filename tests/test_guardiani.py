@@ -172,7 +172,7 @@ def test_bitch_friend_opping_friend_stays(monkeypatch):
 
 
 def test_friends_are_opped_on_join():
-    for src in (TOM, GOSUB, SARAH):
+    for src in (TOM, player, GOSUB, SARAH):
         w, gd = setup()
         nick = src.partition("!")[0]
         assert run(w, gd, L(src, "JOIN #c")) == [f"RAW:guard MODE #c +o {nick}"]
@@ -190,10 +190,13 @@ def test_vjt_any_ident_under_grappa_chat():
         "RAW:guard MODE #c +o vjt"]
 
 
-def test_player_is_an_outsider_again():
-    # vjt 2026-12-07: player's mask out of the trust.
-    w, gd = setup()
-    assert run(w, gd, L(player, "JOIN #c")) == []
+def test_player_bots_are_outsiders():
+    # vjt 2026-12-08: VanBasten, Rijkaard and Re out of the trust.
+    for src in ("VanBasten!user@example.org",
+                "Rijkaard!botto@2001:db8::2",
+                "Re!bot@2001:db8::3"):
+        w, gd = setup()
+        assert run(w, gd, L(src, "JOIN #c")) == []
 
 
 def test_player_any_ident_but_only_that_host():

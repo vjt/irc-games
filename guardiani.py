@@ -51,7 +51,8 @@ MASKS = {m.strip().lstrip("~").casefold() for m in os.environ.get(
     "user@example.org,"
     # Lucy (vjt 2026-11-22), her IRCnet SASL cloak.
     "user@example.org,"
-    # player's mask removed (vjt, #example 2026-12-07 23:56).
+    # player (vjt 2026-12-01; kept, vjt #example 2026-12-08 00:00).
+    "user@example.org,"
     # player (vjt 2026-11-21), any ident on her host.
     "*@example.org,"
     # player (vjt 2026-12-02).
@@ -61,11 +62,8 @@ MASKS = {m.strip().lstrip("~").casefold() for m in os.environ.get(
     "user@example.org,"
     # moana, guardiana (vjt 2026-12-03).
     "user@example.org,"
-    # VanBasten and Rijkaard (vjt, #example 2026-12-04).
-    "user@example.org,"
-    "botto@2001:db8::2,"
-    # Re (vjt, #example 2026-12-04).
-    "bot@2001:db8::3,"
+    # player's bots VanBasten, Rijkaard and Re removed (vjt, #example
+    # 2026-12-07 23:56 and 2026-12-08 00:00).
     "user@example.org").split(",") if m.strip()}
 
 BITCH = {c.strip().casefold() for c in os.environ.get("GUARD_BITCH", "").split(",")
