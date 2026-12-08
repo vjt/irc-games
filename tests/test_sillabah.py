@@ -52,8 +52,8 @@ def log_line(nick, target, text, d="<"):
 # ------------------------------------------------------------------ parsing
 
 def test_privmsg_parses_channel_and_query():
-    m = S.PRIVMSG_PAT.search(log_line("pippo", "#example", "!sillabah"))
-    assert (m["nick"], m["target"], m["text"]) == ("pippo", "#example", "!sillabah")
+    m = S.PRIVMSG_PAT.search(log_line("pippo", "#games", "!sillabah"))
+    assert (m["nick"], m["target"], m["text"]) == ("pippo", "#games", "!sillabah")
     m = S.PRIVMSG_PAT.search(log_line("pippo", BOT, "riso"))
     assert (m["nick"], m["target"], m["text"]) == ("pippo", BOT, "riso")
 
@@ -65,8 +65,8 @@ def test_notice_in_query_is_input_but_not_from_services_or_channels():
     assert S.is_input(m("pippo", BOT))
     assert m("pippo", BOT)["text"] == "riso"
     assert not S.is_input(m("NickServ", BOT, "This nickname is registered"))
-    assert not S.is_input(m("pippo", "#example"))
-    assert S.is_input(S.PRIVMSG_PAT.search(log_line("pippo", "#example", "!sillabah")))
+    assert not S.is_input(m("pippo", "#games"))
+    assert S.is_input(S.PRIVMSG_PAT.search(log_line("pippo", "#games", "!sillabah")))
 
 
 def test_own_outbound_lines_are_not_input():
@@ -95,16 +95,16 @@ def test_ctcp_in_query_ignored(diz, tmp_path):
 
 def test_load_nets_from_env(monkeypatch):
     monkeypatch.setenv("SILLABAH_NETS",
-                       "azzurra|/x/a.log|/x/a.send|#example,#example; ircnet|/x/i.log||#example")
+                       "main|/x/a.log|/x/a.send|#GAMES,#chat; other|/x/i.log||#quiz")
     nets = S.load_nets()
-    assert nets["azzurra"]["chans"] == {"#example", "#example"}
-    assert nets["azzurra"]["state"].name == "sillabah_state.json"
-    assert nets["ircnet"]["state"].name == "sillabah_state.ircnet.json"
-    assert nets["ircnet"]["fifo"] == Path("")
+    assert nets["main"]["chans"] == {"#games", "#chat"}
+    assert nets["main"]["state"].name == "sillabah_state.json"
+    assert nets["other"]["state"].name == "sillabah_state.other.json"
+    assert nets["other"]["fifo"] == Path("")
 
 
 def test_load_nets_rejects_garbage(monkeypatch):
-    monkeypatch.setenv("SILLABAH_NETS", "azzurra|/x/a.log|#example")
+    monkeypatch.setenv("SILLABAH_NETS", "main|/x/a.log|#games")
     with pytest.raises(SystemExit):
         S.load_nets()
 

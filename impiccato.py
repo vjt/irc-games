@@ -1,23 +1,20 @@
 #!/usr/bin/env python3
-"""impiccato — quiz a maschera sul modello di ShBot (#example, IRCnet).
+"""impiccato — quiz a maschera sul modello di un bot di quiz IRC esistente.
 
-Ordine di vjt: #example 2026-08-24 21:20 «confermo; e il bot delle domande tipo
-l'impiccato», dettagli alle 21:27 («sidecar si; le domande GENERALE, un gran
-bel catalogo incluse le bestemmie; si persistente per nick») e alle 21:29
-(«anche su cybernet ovviamente»).
+Un sidecar con un catalogo di domande generale (incluse le bestemmie), punti
+persistenti per nick.
 
 Stessa forma di next_counter.py / cena_counter.py: tail del bot.log, match dei
 PRIVMSG in canale, stato su json, risposte scritte sulla FIFO del bot. `bot.py`
 NON viene toccato.
 
-DUE RETI, DUE PROCESSI. Azzurra e IRCnet sono istanze separate di bot.py con
-log e FIFO propri, quindi il sidecar e' parametrico sulla rete e se ne lancia
-uno per ciascuna. I punteggi sono per-rete di proposito: su IRCnet non esistono
-i services, un nick li' non prova niente (vedi feedback_spoofed_identity_refusal)
-e mescolare le classifiche regalerebbe a chiunque i punti di un omonimo.
+UN PROCESSO PER RETE. Ogni rete e' un'istanza separata di bot.py con log e
+FIFO propri, quindi il sidecar e' parametrico sulla rete e se ne lancia uno per
+ciascuna. I punteggi sono per-rete di proposito: su una rete senza services un
+nick non prova niente, e mescolare le classifiche regalerebbe a chiunque i
+punti di un omonimo.
 
-Meccanica, MISURATA sullo scrollback di ShBot e non dedotta — la spec completa
-con le righe di log sta in docs/impiccato_spec.md:
+Meccanica, MISURATA sullo scrollback del bot originale e non dedotta:
 
   * Ogni giro sono due righe: la domanda, poi la maschera della risposta. Un
     `-` per ogni lettera, gli spazi fra le parole restano visibili (la
@@ -27,15 +24,15 @@ con le righe di log sta in docs/impiccato_spec.md:
     contatore di errori, niente eliminazione. Dell'impiccato c'e' solo la
     maschera, ed e' voluto: cosi' il gioco non ha perdenti e il canale non si
     riempie di "hai sbagliato".
-  * Parola intera giusta: scopre quella parola (ShBot lo fa — `crittografia`
-    alle 18:16:34 UTC ha portato la maschera a `Crittografia -----------`).
+  * Parola intera giusta: scopre quella parola (l'originale lo fa —
+    `crittografia` ha portato la maschera a `Crittografia -----------`).
   * Risposta intera giusta: `Esatto <nick>, la risposta era: <X>!!!` e la
     domanda dopo parte subito.
   * `.v` scopre tutte le vocali, `.h` scopre UNA lettera a caso fra quelle
     ancora coperte.
   * Il case della risposta e' preservato: `ReplicaSet`, `Token JWT`.
 
-Quello che ShBot fa e qui NON e' replicato, perche' non l'ho misurato: il
+Quello che l'originale fa e qui NON e' replicato, perche' non l'ho misurato: il
 comando che mostra il punteggio. `!classifica` e' roba mia, non sua.
 
 Aggiunte mie, dichiarate: il gioco si ferma da solo dopo IDLE_STOP secondi di
@@ -43,16 +40,25 @@ silenzio invece di sparare domande per sempre a canale vuoto, e si riavvia con
 `!trivial <set>`. Un bot che parla in eterno in un canale e' un flood, non un
 gioco.
 
-I SET A TEMA sono ordine di vjt (#example 21:57-21:59, «tipo il trivial
-pursuit»): si gioca con `!trivial <set>` e il trigger nudo elenca soltanto,
-perche' «si inizia un gioco solo scegliendo il set di domande a tema». Vedi
-SET_ALIASES e resolve_set(). `!impiccati` resta accettato come alias.
+I SET A TEMA, tipo il trivial pursuit: si gioca con `!trivial <set>` e il
+trigger nudo elenca soltanto, perche' si inizia un gioco solo scegliendo il set
+di domande a tema. Vedi SET_ALIASES e resolve_set(). `!impiccati` resta
+accettato come alias.
 
 CLI:
-  impiccato.py --net azzurra            avvia il daemon su Azzurra (#example)
-  impiccato.py --net ircnet             avvia il daemon su IRCnet (#example)
-  impiccato.py --net azzurra classifica stampa la classifica e esce
-  impiccato.py --net azzurra selftest   esercita la meccanica senza rete ne' FIFO
+  impiccato.py --net <rete>             avvia il daemon (default IRCGAME_MAIN_NET)
+  impiccato.py --net <rete> classifica  stampa la classifica e esce
+  impiccato.py selftest                 esercita la meccanica senza rete ne' FIFO
+
+Env:
+  IMPICCATO_NETS   nome|log|fifo|#chan1,#chan2 ; ...   (obbligatoria)
+  IMPICCATO_HOME   dove sta lo stato (default: qui)
+  IMPICCATO_DOMANDE      il catalogo (default impiccato_domande.json, qui)
+  IMPICCATO_DOMANDE_EXTRA  altri cataloghi, stesso formato, separati da virgola
+  IMPICCATO_EXCLUDE      categorie vietate per canale: `#chan:cat1+cat2,#chan2:cat`
+  IMPICCATO_NICK_ALIASES nick alternativi che contano come uno: `alias=nick,...`
+  IMPICCATO_NICK   il nick del bot, nell'help (default gamebot)
+  IRCGAME_LOCKS  IRCGAME_MAIN_NET  IRCGAME_FOREIGN_BOTS   (vedi ircgame.py)
 
 Env override (un dry run non deve poter parlare):
   IMPICCATO_LOG    path del bot.log da seguire
@@ -73,95 +79,51 @@ from pathlib import Path
 
 import ircgame
 
-# La casa del gioco: dove stanno domande e stato. Era la directory del file, che
-# andava bene finche' il codice viveva nel checkout del bot; ora il gioco sta in
-# un repo suo e gira in una jail su host, dove il codice e i dati non sono nello
-# stesso posto. IMPICCATO_HOME li separa.
+# La casa del gioco: dove sta lo stato. Era la directory del file, che andava
+# bene finche' il codice viveva nel checkout del bot; con codice e dati in posti
+# diversi IMPICCATO_HOME li separa.
 REPO = Path(os.environ.get("IMPICCATO_HOME", Path(__file__).resolve().parent))
 DOMANDE = Path(os.environ.get("IMPICCATO_DOMANDE", REPO / "impiccato_domande.json"))
-
-
-def _default_nets():
-    """Le reti storiche, quando la config non arriva dall'ambiente.
-
-    Una voce per rete: sono processi di `bot.py` distinti, con log, FIFO e canali
-    separati, quindi anche stato separato."""
-    return {
-        "azzurra": {
-            "log": REPO / "bot.log",
-            "fifo": REPO / "bot.send",
-            "state": REPO / "impiccato_state.json",
-            # #example aggiunto per ordine di vjt (#example 2026-08-24 21:54),
-            # #example per ordine di vjt (#example 2026-08-29 21:43).
-            # Le partite sono per canale: vedi load_state().
-            "chans": {"#example", "#example", "#example"},
-        },
-        "ircnet": {
-            "log": REPO / "bot.ircnet.log",
-            "fifo": REPO / "bot.send.ircnet",
-            "state": REPO / "impiccato_state.ircnet.json",
-            "chans": {"#example"},
-        },
-    }
+# Cataloghi in piu', stesso formato, sommati a DOMANDE: le domande che valgono
+# solo per un gruppo di persone stanno fuori dal catalogo generale.
+DOMANDE_EXTRA = [Path(p.strip()) for p in os.environ.get("IMPICCATO_DOMANDE_EXTRA", "").split(",")
+                 if p.strip()]
+BOT_NICK = os.environ.get("IMPICCATO_NICK", "gamebot")
 
 
 def load_nets():
-    """`IMPICCATO_NETS` se c'e', altrimenti le reti storiche.
-
-    Stesso formato di SUORE_NETS, apposta — i due giochi si configurano allo
-    stesso modo e chi legge una unit sa gia' leggere l'altra:
+    """`IMPICCATO_NETS`, obbligatoria. Stesso formato di SUORE_NETS, apposta —
+    i giochi si configurano allo stesso modo e chi legge una unit sa gia'
+    leggere l'altra:
 
         nome|path/bot.log|path/bot.send|#chan1,#chan2 ; nome2|...
 
     Lo stato di ogni rete e' `impiccato_state.<rete>.json` sotto REPO, tranne
-    che per 'azzurra', che tiene il nome storico senza suffisso: rinominarlo
-    perderebbe la classifica di #example, #example e #example.
+    che per IRCGAME_MAIN_NET, che tiene il nome storico senza suffisso:
+    rinominarlo perderebbe la classifica.
 
     Il gioco resta UN PROCESSO PER RETE (il template systemd/rc.d fa il resto):
     il suo loop e' per rete, con stato e tail suoi. Non e' il caso delle suore,
     dove il processo era per CANALE — quello si', era il difetto."""
-    raw = os.environ.get("IMPICCATO_NETS", "").strip()
-    if not raw:
-        return _default_nets()
-    nets = {}
-    for record in raw.split(";"):
-        record = record.strip()
-        if not record:
-            continue
-        parts = record.split("|")
-        if len(parts) != 4:
-            raise SystemExit(f"impiccato: record malformato in IMPICCATO_NETS: "
-                             f"{record!r} — serve nome|log|fifo|canali")
-        name, log, fifo, chanspec = (p.strip() for p in parts)
-        chans = {c.strip().lower() for c in chanspec.split(",") if c.strip()}
-        if not chans:
-            raise SystemExit(f"impiccato: la rete {name!r} non ha canali")
-        suffix = "" if name == "azzurra" else f".{name}"
-        nets[name] = {"log": Path(log), "fifo": Path(fifo), "chans": chans,
-                      "state": REPO / f"impiccato_state{suffix}.json"}
-    return nets
+    return ircgame.load_nets("IMPICCATO_NETS", "impiccato_state", REPO)
 
-
-NETS = load_nets()
 
 # Silenzio in canale dopo il quale la partita si chiude da sola: tre minuti,
-# lo standard di tutti i giochi (player, #example 2026-10-25 00:56).
+# lo standard di tutti i giochi.
 IDLE_STOP = 180
 # Ogni quanto il loop si sveglia comunque, per poter far scadere l'idle anche
 # quando sul log non passa piu' niente.
 TICK = 20
 # Le lettere che `.v` scopre in un colpo solo.
 VOCALI = set("aeiou")
-# Quante domande dura una partita se nessuno chiede altro. Ordine di vjt (DM
-# 2026-08-25 16:07): «terminare la partita di default a 30 domande a meno che
-# non si passi altro limite ad inizio partita». Senza un fondo la partita
-# durava finche' il canale non si stancava, e il `!stop` era l'unica uscita.
-# Portato da 30 a 10 su suo ordine (#example 2026-08-25 19:56): 30 domande sono
-# una maratona, il canale si stanca prima del traguardo.
+# Quante domande dura una partita se nessuno chiede altro (si cambia ad inizio
+# partita). Senza un fondo la partita durava finche' il canale non si
+# stancava, e il `!stop` era l'unica uscita. 10 e non 30: 30 domande sono una
+# maratona, il canale si stanca prima del traguardo.
 DEFAULT_LIMIT = 10
 # Tetto in BYTE di una riga accorpata. Il flood non si misura in caratteri, si
-# misura in PRIVMSG: saBOTage ha kickato il bot da #example (2026-09-03 21:03,
-# «flood») perche' una risposta indovinata ne sparava TRE di fila — esito,
+# misura in PRIVMSG: un bot di guardia ha kickato il bot da un canale per
+# flood perche' una risposta indovinata ne sparava TRE di fila — esito,
 # domanda nuova, maschera — e chi gioca risponde ogni tre secondi, cioe' una
 # riga al secondo tonda. Accorpando, la stessa partita ne manda una sola.
 # 380 e non 400: il margine copre il prefisso `PRIVMSG <chan> :` che il server
@@ -183,66 +145,71 @@ PRIVMSG_PAT = re.compile(
     r'PRIVMSG\s+(?P<chan>#\S+)\s+:(?P<text>.*?)$'
 )
 
-# Il trigger NON e' `!impiccato`: su #example lo raccoglie anche TeRmoLiNo,
-# che ha un impiccato suo, e partivano due partite in parallelo con le lettere
-# nude che cadevano in tutte e due (misurato in canale alle 21:37, vjt: «cambio
-# trigger», e il nome e' suo: «usiamo !impiccati», 21:39). Non collide con
-# nessuno degli altri bot del canale.
+# Il trigger NON e' `!impiccato`: in un canale lo raccoglieva anche un altro
+# bot, che ha un impiccato suo, e partivano due partite in parallelo con le
+# lettere nude che cadevano in tutte e due. Da li' `!impiccati`, poi `!trivial`.
 #
-# 21:58, sempre vjt: «e cambiamo il trigger in !trivial». `!impiccati` resta
-# come alias e basta: cambiare il nome sotto il naso di chi sta giocando su
-# #example significa un bot che smette di rispondere senza dire perche'.
+# `!impiccati` resta come alias e basta: cambiare il nome sotto il naso di chi
+# sta giocando significa un bot che smette di rispondere senza dire perche'.
 # Il numero finale e' il limite di domande della partita: `!trivial nerd 50`.
 # Il gruppo `set` e' lazy, quindi le cifre in coda finiscono in `limit` e non
 # dentro il nome del set.
 #
-# `!trivia` e' alias di `!trivial` (ordine di vjt, #example 2026-08-25 23:23,
-# dopo l'obiezione di peluche: in inglese il quiz e' `trivia`, `trivial` vuol
-# dire banale). La `l` finale resta opzionale nel pattern invece di aggiungere
-# una terza alternativa: una `?` non puo' divergere dal ramo accanto.
+# `!trivia` e' alias di `!trivial` (in inglese il quiz e' `trivia`, `trivial`
+# vuol dire banale). La `l` finale resta opzionale nel pattern invece di
+# aggiungere una terza alternativa: una `?` non puo' divergere dal ramo accanto.
 #
-# `!allegria` e' il terzo alias (ordine di vjt, #example 2026-09-09 23:51: «serve
-# il trigger !allegria», «alias di !trivial»): quando il quiz lo conduce
-# gamebot, il comando che apre la partita e' il suo grido.
+# `!allegria` e' il terzo alias: il grido storico dei quiz della TV italiana.
 CMD_PAT = re.compile(
     r'^!\s*(?:trivial?|impiccati|allegria)'
     r'(?:\s+(?P<set>.+?))?(?:\s+(?P<limit>\d{1,3}))?\s*$',
     re.IGNORECASE)
 # `classifica` e' un nome che il canale condivide con lo sparasuore: nudo
 # rispondono tutti i giochi vivi, con l'argomento risponde solo quello
-# nominato (schema di vjt, #example 20:24). Ogni sidecar riconosce solo il
+# nominato. Ogni sidecar riconosce solo il
 # proprio nome e tace sugli altri: nessuno sa chi altro e' in ascolto.
 CLASSIFICA_PAT = re.compile(
     r'^!\s*classifica(?:\s+(?P<game>\S+))?\s*$', re.IGNORECASE)
 MY_GAME = ("impiccato", "impiccati", "trivia", "trivial", "allegria")
-# `!impiccati stop` va accettato quanto `!stop`: gosub ha scritto la forma
-# lunga al primo giro (#example 21:38) e cadeva nel vuoto, che si legge come
-# un bot che ignora chi vuole chiudere.
+# `!impiccati stop` va accettato quanto `!stop`: la forma lunga e' la prima
+# che si scrive, e cadeva nel vuoto, che si legge come un bot che ignora chi
+# vuole chiudere.
 STOP_PAT = re.compile(
     r'^!\s*(?:stop|basta|(?:trivial?|impiccati|allegria)\s+stop)\s*$',
     re.IGNORECASE)
 
-# I set a tema. Ordine di vjt (#example 2026-08-24 21:57-21:59): «facciamo in
-# modo che il set di domande si possa scegliere all'inizio del gioco, tipo il
-# trivial pursuit», «!trivial tutte per inserirle tutte», «!trivial nerd per i
-# kit di domande nerd», «!trivial babbani per il resto non-nerd».
+# I set a tema: il set di domande si sceglie all'inizio del gioco, tipo il
+# trivial pursuit. `!trivial tutte` le mette tutte, `!trivial nerd` i kit di
+# domande nerd, `!trivial babbani` il resto non-nerd.
 #
 # `nerd` e' l'elenco esplicito; `babbani` e' il suo complemento calcolato a
 # runtime, cosi' una categoria nuova nel JSON finisce automaticamente da una
 # parte e non sparisce dal gioco perche' nessuno si e' ricordato di elencarla.
 NERD_CATS = {"unix", "rete", "sicurezza", "programmazione", "web", "irc",
              "devops", "storia", "db"}
-# Fuori da `babbani` anche se non sono nerd: ordine di vjt (#example 2026-08-29
-# 21:46, «nel babbani set non ci vanno le bestemmie») dopo che `goliardia` e'
-# uscita su un canale ufficiale. Restano raggiungibili con `!trivial goliardia`
-# e dentro `tutte`: e' il complemento che le esclude, non il gioco.
+# Fuori da `babbani` anche se non sono nerd: nel set babbani non ci vanno le
+# bestemmie. Restano raggiungibili con `!trivial goliardia` e dentro `tutte`:
+# e' il complemento che le esclude, non il gioco.
 BABBANI_EXCLUDE = {"goliardia"}
 # Opt-out per canale: categorie che in QUEL canale non escono mai, nemmeno con
 # `!trivial tutte` e nemmeno chiedendole per nome — la richiesta viene negata.
-# Ordine di vjt (#example 2026-09-03 20:48-20:49) dopo che `!trivial tutte` ha
-# rimesso in gioco le bestemmie su un canale ufficiale: togliere una categoria
-# dal complemento `babbani` non basta, `tutte` la ripescava lo stesso.
-CHAN_EXCLUDE = {"#example": {"goliardia"}}
+# Togliere una categoria dal complemento `babbani` non basta per un canale
+# ufficiale: `tutte` la ripescava lo stesso. IMPICCATO_EXCLUDE, nel formato
+# `#chan:cat1+cat2,#chan2:cat`.
+
+
+def parse_exclude(raw):
+    out = {}
+    for item in filter(None, (i.strip() for i in (raw or "").split(","))):
+        chan, sep, cats = item.partition(":")
+        cats = {c.strip() for c in cats.split("+") if c.strip()}
+        if not sep or not chan.strip() or not cats:
+            raise SystemExit(f"IMPICCATO_EXCLUDE: voce malformata {item!r} — serve #canale:cat1+cat2")
+        out.setdefault(chan.strip().casefold(), set()).update(cats)
+    return out
+
+
+CHAN_EXCLUDE = parse_exclude(os.environ.get("IMPICCATO_EXCLUDE", ""))
 # Nomi alternativi accettati per un set. Chi scrive `!trivial bestemmie` non
 # deve trovare il vuoto.
 SET_ALIASES = {
@@ -253,11 +220,10 @@ SET_ALIASES = {
     "generale": "cultura", "scarpe": "moda", "vestiti": "moda",
     "religione": "religioni", "animali": "natura", "cibo": "cucina",
 }
-# `!help` / `!giochi`: l'elenco dei comandi di TUTTI i giochi di gamebot,
-# in canale, con cooldown per canale. Richiesta del founder di #example, via
-# libera di vjt (2026-10-10): «un comando !help per i giochi». Prima andava
-# in NOTICE al nick, ma grappa le butta nel tab server: in canale (vjt+player
-# 2026-10-11), e il cooldown tiene a bada chi lo martella. Risponde
+# `!help` / `!giochi`: l'elenco dei comandi di TUTTI i giochi del bot, in
+# canale, con cooldown per canale. Prima andava in NOTICE al nick, ma certi
+# client le buttano nel tab server: in canale, e il cooldown tiene a bada chi
+# lo martella. Risponde
 # SOLO questo sidecar: sillabah.py sta sullo stesso log e la stessa FIFO, e se
 # rispondessero tutti e due arriverebbe l'help doppio. Per questo il testo
 # copre anche Sillabah, e tests/test_help.py controlla che ogni comando
@@ -267,7 +233,7 @@ SET_ALIASES = {
 # Niente backtick: IRC li mostra cosi' come sono.
 HELP_PAT = re.compile(r'^!\s*(?:help|giochi)\s*$', re.IGNORECASE)
 HELP_LINES = (
-    "\x02Giochi di gamebot\x02: \x02Trivial\x02 (quiz a "
+    f"\x02Giochi di {BOT_NICK}\x02: \x02Trivial\x02 (quiz a "
     "impiccato) e \x02Sillabah\x02 (parole con la sillaba). "
     "\x02\x0310!classifica\x03\x02 [trivial|sillabah] per i punti.",
     "\x02Trivial\x02: \x02\x0310!trivial\x03\x02 <set> [n] apre una "
@@ -286,16 +252,14 @@ HELP_LINES = (
 # il canale (le righe di help escono dalla stessa coda di quelle di gioco).
 HELP_COOLDOWN = 30
 # `!skip` salta la domanda in corso, e lo puo' fare solo chi ha @ in QUEL
-# canale. Richiesta di player (staff 2026-10-14, «bindato @»), via
-# libera di vjt («si solo op»). Aperto a tutti sarebbe il modo di bruciare la
+# canale. Aperto a tutti sarebbe il modo di bruciare la
 # partita agli altri: una domanda difficile la salta chi non la sa.
 SKIP_PAT = re.compile(r'^!\s*skip\s*$', re.IGNORECASE)
 HINT_PAT = re.compile(r'^\.\s*h\s*$', re.IGNORECASE)
 VOWEL_PAT = re.compile(r'^\.\s*v\s*$', re.IGNORECASE)
 
-NICK_ALIASES = {
-    "vjt`afk": "vjt", "vjt`zzz": "vjt", "vjt42": "vjt", "vjt_": "vjt",
-}
+# Nick alternativi della stessa persona: i punti vanno al nick principale.
+NICK_ALIASES = ircgame.nick_aliases("IMPICCATO_NICK_ALIASES")
 
 
 def canon_nick(n):
@@ -342,19 +306,25 @@ def is_hidden(ch):
 # ---------------------------------------------------------------- catalogo
 
 def load_domande():
-    doc = json.loads(DOMANDE.read_text(encoding="utf-8"))
+    out = []
+    for path in [DOMANDE] + DOMANDE_EXTRA:
+        out += parse_domande(json.loads(path.read_text(encoding="utf-8")))
+    if not out:
+        raise SystemExit("impiccato: catalogo vuoto")
+    return out
+
+
+def parse_domande(doc):
     out = []
     for d in doc["domande"]:
         q, a = d["q"].strip(), d["a"].strip()
         if q and a and any(is_hidden(c) for c in a):
             # `alt`: altre risposte da accettare. Una domanda tecnica ha spesso
-            # due nomi giusti -- `Coda` e `fifo`, `Stack` e `pila` -- e tom ha
-            # risposto `fifo` alle 21:40:32 su #example trovando il silenzio.
+            # due nomi giusti -- `Coda` e `fifo`, `Stack` e `pila` -- e chi ha
+            # risposto `fifo` ha trovato il silenzio.
             # Ignorare una risposta corretta e' peggio di non fare la domanda.
             out.append({"q": q, "a": a, "cat": d.get("cat", ""),
                         "alt": [x.strip() for x in d.get("alt", []) if x.strip()]})
-    if not out:
-        raise SystemExit("impiccato: catalogo vuoto")
     return out
 
 
@@ -367,8 +337,7 @@ def empty_state():
 def load_state(path):
     """Lo stato tiene UNA partita per canale, non una per rete.
 
-    Ordine di vjt (#example 2026-08-24 21:54): «abilitiamo il gioco anche su
-    example». Con la vecchia chiave `game` singola un `!impiccati` sul secondo
+    Con la vecchia chiave `game` singola un `!impiccati` sul secondo
     canale sovrascriveva la partita viva del primo, che dal di la' si legge
     come un bot che si e' impiccato da solo. Le partite vecchie vengono
     migrate nel dizionario, non buttate: qualcuno potrebbe averla in corso.
@@ -405,7 +374,7 @@ def mask_of(answer, revealed):
 
     `revealed` contiene caratteri gia' normalizzati con fold(), cosi' una 'E'
     scoperta scopre anche la 'e' e la 'è'. Quello che si STAMPA e' pero'
-    sempre il carattere originale della risposta, che e' come ShBot conserva
+    sempre il carattere originale della risposta, che e' come il bot originale conserva
     'ReplicaSet' e 'Token JWT'.
     """
     out = []
@@ -430,7 +399,7 @@ def hidden_letters(answer, revealed):
 MEDAGLIE = ("🥇", "🥈", "🥉")
 ZWSP = "​"
 
-# Colori mIRC in gioco (player, #example 2026-10-26 14:18). Il codice
+# Colori mIRC in gioco. Il codice
 # colore va sempre a due cifre: una risposta che comincia con una cifra
 # ("2001") attaccata a `\x033` diventerebbe il colore 32. Il grassetto sta
 # DENTRO il colore, cosi' la chiusura `\x03` non incontra mai una virgola.
@@ -468,9 +437,8 @@ def sprinkle(s, n=3):
 def podio(rows, top=10):
     """Riga di punteggio col podio: medaglie ai primi tre, puntino agli altri.
 
-    Stessa forma per il punteggio di partita e per la hall of fame (ordine di
-    vjt, #example 16:25) — una funzione sola, cosi' non divergono al prossimo
-    ritocco."""
+    Stessa forma per il punteggio di partita e per la hall of fame — una
+    funzione sola, cosi' non divergono al prossimo ritocco."""
     return " · ".join(
         f"{MEDAGLIE[i] if i < len(MEDAGLIE) else '·'} {bold(sprinkle(r['nick']))} {r['points']}"
         for i, r in enumerate(rows[:top]))
@@ -507,8 +475,9 @@ def joined_lines(parts, limit=MAX_LINE, sep="  ·  "):
 
 class Impiccato:
     def __init__(self, net, log, fifo, state_path, chans, domande, talk=True,
-                 locks=None):
+                 locks=None, exclude=None):
         self.net = net
+        self.exclude = CHAN_EXCLUDE if exclude is None else exclude
         self.log = str(log)
         self.fifo = str(fifo) if fifo else ""
         self.state_path = state_path
@@ -522,7 +491,7 @@ class Impiccato:
         self.ops = {}           # canale casefold -> nick casefold con @
         self._names = set()     # canali con un NAMES a meta' (fra 353 e 366)
         # Una partita per canale fra tutti i giochi (ircgame, IRCGAME_LOCKS);
-        # il Tracker serve solo a vedere se c'e' GameBot nel canale.
+        # il Tracker serve solo a vedere se c'e' un bot di giochi esterno.
         self.tracker = ircgame.Tracker()
         self.lock = ircgame.ChannelLock(net, "Trivial", locks)
 
@@ -561,9 +530,8 @@ class Impiccato:
         """Una domanda del tema, MAI una gia' uscita in questa partita.
 
         Due memorie diverse, e vanno tenute separate. `exclude` sono le
-        domande della partita in corso e non si perdona mai: ordine di vjt
-        (DM 2026-08-25 16:07) «non dovrebbe ri-mostrare domande gia'
-        presentate in una stessa partita» — prima l'unica memoria era quella
+        domande della partita in corso e non si perdona mai: una partita non
+        ri-mostra domande gia' presentate — prima l'unica memoria era quella
         lunga, che su un set corto si azzerava e faceva ricomparire la stessa
         domanda a meta' partita. `asked` invece e' la varieta' FRA partite, e
         li' il riciclo va bene: quando il tema e' esaurito si pesca lo stesso.
@@ -603,7 +571,7 @@ class Impiccato:
 
     def chan_exclude(self, chan):
         """Le categorie vietate in questo canale. Nessun canale = nessun veto."""
-        return CHAN_EXCLUDE.get((chan or "").casefold(), set())
+        return self.exclude.get((chan or "").casefold(), set())
 
     def resolve_set(self, name, chan=None):
         """Nome del set -> insieme di categorie, o None se non esiste.
@@ -654,8 +622,7 @@ class Impiccato:
     def start_round(self, chan, setname="tutte", now=None, limit=None, lead=()):
         """Apre una partita nuova nel canale e mette in gioco la prima domanda.
 
-        `asked` e `count` vivono DENTRO la partita: sono la memoria che vjt ha
-        chiesto, e muoiono con lei. Il limite si fissa qui e non si tocca piu':
+        `asked` e `count` vivono DENTRO la partita, e muoiono con lei. Il limite si fissa qui e non si tocca piu':
         cambiarlo a meta' partita significa spostare il traguardo a chi sta
         gia' correndo.
         """
@@ -707,8 +674,8 @@ class Impiccato:
         # non un archivio.
         self.state["asked"] = (self.state.get("asked", []) + [d["q"]])[-len(self.domande):]
         # L'esito sta su una riga sua e la domanda apre sempre la successiva:
-        # accodata all'esito si perdeva (player, #example 2026-10-22
-        # 10:26). Due PRIVMSG restano sotto il flood; il kick era a tre.
+        # accodata all'esito si perdeva. Due PRIVMSG restano sotto il flood;
+        # il kick era a tre.
         if lead:
             self.emit(chan, lead)
         tag = bold(f"[{g['count']}/{limit}]")
@@ -720,8 +687,7 @@ class Impiccato:
 
         La hall of fame resta su `!classifica`: a fine partita chi ha giocato
         vuole sapere chi ha vinto adesso, e la classifica generale — dove uno
-        che gioca da una settimana e' irraggiungibile — se la mangia (ordine di
-        vjt, #example 16:20).
+        che gioca da una settimana e' irraggiungibile — se la mangia.
         """
         g = self.state["games"].pop(chan, None)
         if not g:
@@ -760,12 +726,12 @@ class Impiccato:
         row["points"] += 1
         # Punteggio DELLA partita, separato dalla hall of fame: a fine partita
         # interessa chi ha vinto stasera, non chi gioca da una settimana
-        # (ordine di vjt, #example 16:20). Vive dentro `g`, quindi muore con lei.
+        # Vive dentro `g`, quindi muore con lei.
         pts = g.setdefault("points", {})
         pts[key] = {"nick": canon_nick(nick), "points": int(pts.get(key, {}).get("points", 0)) + 1}
         # L'esito NON esce da solo: viaggia in testa alla riga della domanda
         # nuova. Tre PRIVMSG per ogni risposta indovinata sono il flood che si
-        # e' preso il kick da #example — vedi MAX_LINE.
+        # e' preso il kick per flood — vedi MAX_LINE.
         # La partita NON si ricrea a ogni vittoria: e' la stessa che va avanti,
         # e con lei il conteggio e l'elenco delle domande gia' uscite. Si resta
         # nel tema scelto all'inizio, che vive dentro `g`.
@@ -802,7 +768,7 @@ class Impiccato:
             self.say(chan, "🗒️ [Trivial] Classifica vuota. "
                            "`!trivial <set> [n]` per aprire le danze.")
             return
-        # `[Trivial]` per ordine di vjt (#example 20:28): su `!classifica` nudo
+        # `[Trivial]`: su `!classifica` nudo
         # questa riga esce accanto a quella dello sparasuore, e senza etichetta
         # le due si leggono come una classifica sola.
         self.say(chan, f"🏆 [Trivial] Classifica ({self.net}): {podio(rows)}")
@@ -951,8 +917,8 @@ class Impiccato:
                                f"Ci sono: {' · '.join(self.set_names(chan))}.")
                 return False
             if not want:
-                # Ordine di vjt: «si inizia un gioco solo scegliendo il set di
-                # domande a tema». Niente set, niente partita: si elenca.
+                # Si inizia un gioco solo scegliendo il set di domande a tema.
+                # Niente set, niente partita: si elenca.
                 self.elenco_set(chan)
                 return False
             cats = self.resolve_set(want, chan)
@@ -1021,7 +987,7 @@ class Impiccato:
             g["last"] = now
             if self.reveal(chan, {text}):
                 self.after_reveal(chan, nick, now=now)
-            # Lettera assente: silenzio, come ShBot.
+            # Lettera assente: silenzio, come il bot originale.
             return True
 
         # Tentativo intero.
@@ -1035,7 +1001,7 @@ class Impiccato:
             self.win(chan, nick, now=now)
             return True
 
-        # Parola giusta dentro la risposta: la si scopre, come fa ShBot.
+        # Parola giusta dentro la risposta: la si scopre, come fa il bot originale.
         words = {norm_answer(w) for w in g["a"].split()}
         words.discard("")
         if guess in words:
@@ -1146,8 +1112,8 @@ def selftest():
         assert g6.state["scores"]["c"]["points"] == 1
 
         # Un sinonimo di UN carattere vince, non finisce nel ramo lettera:
-        # puppy ha scritto `3` alla domanda sullo strato OSI e ha trovato il
-        # silenzio, con `3` in `alt` (#example, 2026-10-13 11:11).
+        # `3` alla domanda sullo strato OSI trovava il silenzio, con `3` in
+        # `alt`.
         osi = [{"q": "q", "a": "rete", "alt": ["3", "network"], "cat": "t"}]
         g7 = Impiccato("test", "/dev/null", "", st, {"#t"}, osi, talk=False)
         g7.handle("a", "#t", "!trivial t")
@@ -1165,8 +1131,7 @@ def selftest():
         assert "✅ Esatto e, la risposta era: rete!!!" in g8.sent[-1][1], g8.sent
 
         # A meta' partita esito e domanda nuova vanno su due righe: la domanda
-        # accodata all'esito se la perdeva chi gioca (player, #example
-        # 2026-10-22 10:26).
+        # accodata all'esito se la perdeva chi gioca.
         due = [{"q": "q1", "a": "uno", "cat": "t"}, {"q": "q2", "a": "due", "cat": "t"}]
         g9 = Impiccato("test", "/dev/null", "", st, {"#t"}, due, talk=False)
         g9.handle("a", "#t", "!trivial t")
@@ -1216,7 +1181,7 @@ def selftest():
         assert g5.sent == []
 
         # due canali, due partite indipendenti: aprire la seconda non deve
-        # ammazzare la prima (ordine di vjt: il gioco anche su #example).
+        # ammazzare la prima.
         g7 = Impiccato("test", "/dev/null", "", st, {"#uno", "#due"},
                        [{"q": "q", "a": "Coda", "cat": "t"}], talk=False)
         g7.handle("a", "#uno", "!trivial t", now=1000)
@@ -1240,7 +1205,7 @@ def selftest():
         assert g7.tick(now=1000 + IDLE_STOP) is True
         assert g7.game("#uno") is None and g7.game("#due") is not None
 
-        # --- set a tema (ordine di vjt, #example 21:57-21:59) ---
+        # --- set a tema ---
         mix = [{"q": "qn", "a": "Coda", "cat": "unix"},
                {"q": "qb", "a": "Scarpa", "cat": "moda"}]
         g8 = Impiccato("test", "/dev/null", "", st, {"#t"}, mix, talk=False)
@@ -1292,27 +1257,27 @@ def selftest():
         assert g9.resolve_set("bestemmie") is None, "alias verso una cat assente = None"
         assert g9.resolve_set("scarpe") == {"moda"}, "alias scarpe -> moda"
 
-        # Opt-out per canale: su #example la goliardia non esce nemmeno da
+        # Opt-out per canale: su #lobby la goliardia non esce nemmeno da
         # `tutte`, e chiederla per nome viene negato — non e' un set che non
         # esiste, e' un set che li' non si gioca.
         gol = mix + [{"q": "qg", "a": "Porco", "cat": "goliardia"}]
-        g9b = Impiccato("test", "/dev/null", "", st, {"#example", "#t"}, gol,
-                        talk=False)
+        g9b = Impiccato("test", "/dev/null", "", st, {"#lobby", "#t"}, gol,
+                        talk=False, exclude=parse_exclude("#Lobby:goliardia"))
         assert g9b.resolve_set("tutte", "#t") == {"unix", "moda", "goliardia"}
-        assert g9b.resolve_set("tutte", "#example") == {"unix", "moda"}
+        assert g9b.resolve_set("tutte", "#lobby") == {"unix", "moda"}
         assert g9b.resolve_set("bestemmie", "#t") == {"goliardia"}
-        assert g9b.resolve_set("bestemmie", "#example") == set(), "esiste ma qui no"
-        assert g9b.resolve_set("pokemon", "#example") is None, "sconosciuto != vietato"
-        assert "goliardia" not in g9b.set_names("#example")
+        assert g9b.resolve_set("bestemmie", "#lobby") == set(), "esiste ma qui no"
+        assert g9b.resolve_set("pokemon", "#lobby") is None, "sconosciuto != vietato"
+        assert "goliardia" not in g9b.set_names("#lobby")
         g9b.sent.clear()
-        assert g9b.handle("a", "#example", "!trivial bestemmie") is False
-        assert g9b.game("#example") is None
+        assert g9b.handle("a", "#lobby", "!trivial bestemmie") is False
+        assert g9b.game("#lobby") is None
         assert "non si gioca" in g9b.sent[-1][1], g9b.sent[-1]
         # e con `tutte` la partita parte, ma la goliardia non ci finisce dentro.
         for _ in range(6):
-            g9b.handle("a", "#example", "!trivial tutte 3")
-            assert g9b.game("#example")["a"] != "Porco", g9b.game("#example")
-            g9b.handle("a", "#example", "!stop")
+            g9b.handle("a", "#lobby", "!trivial tutte 3")
+            assert g9b.game("#lobby")["a"] != "Porco", g9b.game("#lobby")
+            g9b.handle("a", "#lobby", "!stop")
         # sugli altri canali resta tutto com'era.
         assert g9b.handle("a", "#t", "!trivial bestemmie") is True
         assert g9b.game("#t")["a"] == "Porco", g9b.game("#t")
@@ -1324,13 +1289,13 @@ def selftest():
         assert g9.game("#t") is None
         assert "🛑 Chiuso." in g9.sent[0][1], g9.sent[0]
 
-        # `!impiccati <set>` resta valido: chi giocava su #example non si
-        # trova il bot muto.
+        # `!impiccati <set>` resta valido: chi lo usava non si trova il bot
+        # muto.
         g10 = Impiccato("test", "/dev/null", "", st, {"#t"}, mix, talk=False)
         assert g10.handle("a", "#t", "!impiccati nerd") is True
         assert g10.game("#t")["a"] == "Coda"
 
-        # --- niente ripetizioni + limite di partita (vjt, DM 2026-08-25 16:07) ---
+        # --- niente ripetizioni + limite di partita ---
         many = [{"q": f"q{i}", "a": f"Risposta{i}", "cat": "t"} for i in range(40)]
 
         # Nessuna domanda esce due volte nella stessa partita, e la partita si
@@ -1352,7 +1317,7 @@ def selftest():
         # Due domande diverse con la STESSA risposta valgono per una sola: la
         # maschera e la parola da scrivere sono identiche, quindi al giocatore
         # sembra la domanda ripetuta (visto in canale: `IRCv3` due volte in 30
-        # secondi, vjt «non dobbiamo scegliere domande con la stessa risposta»).
+        # secondi).
         gemelle = [{"q": "q1", "a": "Init", "cat": "t"},
                    {"q": "q2", "a": "init", "cat": "t"},
                    {"q": "q3", "a": "Fork", "cat": "t"}]
@@ -1374,7 +1339,7 @@ def selftest():
             g12.handle("b", "#t", g12.game("#t")["a"])
         assert g12.game("#t") is None, "il limite chiesto deve valere"
 
-        # Punteggio DI PARTITA a fine giro, non la hall of fame (vjt 16:20).
+        # Punteggio DI PARTITA a fine giro, non la hall of fame.
         # `b` arriva alla seconda partita con 3 punti gia' in classifica
         # generale: quelli non devono comparire nel riepilogo della partita.
         g12b = Impiccato("test", "/dev/null", "", st, {"#t"}, many, talk=False)
@@ -1431,7 +1396,7 @@ def selftest():
                        encoding="utf-8")
         assert load_state(old)["games"]["#x"]["a"] == "Coda"
 
-        # niente tetto agli aiuti (tolto, ordine vjt): oltre meta' risposta
+        # niente tetto agli aiuti (tolto): oltre meta' risposta
         # lettere e `.h` scoprono ancora.
         gc = Impiccato("test", "/dev/null", "", st, {"#t"},
                        [{"q": "q", "a": "Abcdef", "cat": "t"},
@@ -1452,8 +1417,8 @@ def selftest():
         gs.handle("op", "#t", "!trivial t")
         first = gs.game("#t")["a"]
         assert gs.handle("op", "#t", "!skip") is False, "senza NAMES nessuno e' op"
-        gs.track("12:00:00 < :srv 353 Mike = #T :Mike @Op +voce altro")
-        gs.track("12:00:00 < :srv 366 Mike #T :End of /NAMES list.")
+        gs.track("12:00:00 < :srv 353 gamebot = #T :gamebot @Op +voce altro")
+        gs.track("12:00:00 < :srv 366 gamebot #T :End of /NAMES list.")
         assert gs.is_op("OP", "#t") and not gs.is_op("voce", "#t")
         gs.sent.clear()
         assert gs.handle("voce", "#t", "!skip") is False and gs.sent == []
@@ -1470,8 +1435,8 @@ def selftest():
         gs.track("12:00:03 < :voce2!v@h PART #t :ciao")
         assert not gs.is_op("voce2", "#t")
         # un NAMES nuovo rifa' la fotografia, non si somma alla vecchia
-        gs.track("12:00:04 < :srv 353 Mike = #t :@altro")
-        gs.track("12:00:04 < :srv 366 Mike #t :End")
+        gs.track("12:00:04 < :srv 353 gamebot = #t :@altro")
+        gs.track("12:00:04 < :srv 366 gamebot #t :End")
         assert gs.ops["#t"] == {"altro"}, gs.ops
 
     print("selftest ok")
@@ -1479,8 +1444,8 @@ def selftest():
 
 # ----------------------------------------------------------------------- main
 
-def build(net, talk=True):
-    cfg = NETS[net]
+def build(net, nets, talk=True):
+    cfg = nets[net]
     chans = os.environ.get("IMPICCATO_CHANS")
     return Impiccato(
         net,
@@ -1495,19 +1460,21 @@ def build(net, talk=True):
 
 def main():
     argv = sys.argv[1:]
-    net = "azzurra"
+    net = ircgame.MAIN_NET
     if "--net" in argv:
         i = argv.index("--net")
         net = argv[i + 1]
         del argv[i:i + 2]
-    if net not in NETS:
-        raise SystemExit(f"impiccato: rete sconosciuta {net!r} (usa: {', '.join(NETS)})")
-
     cmd = argv[0] if argv else "daemon"
     if cmd == "selftest":
         selftest()
-    elif cmd == "classifica":
-        g = build(net, talk=False)
+        return
+    nets = load_nets()
+    if net not in nets:
+        raise SystemExit(f"impiccato: rete sconosciuta {net!r} (usa: {', '.join(nets)})")
+
+    if cmd == "classifica":
+        g = build(net, nets, talk=False)
         rows = sorted(g.state["scores"].values(),
                       key=lambda r: (-r["points"], r["nick"].casefold()))
         if not rows:
@@ -1516,7 +1483,7 @@ def main():
             medaglia = MEDAGLIE[i] if i < len(MEDAGLIE) else " ·"
             print(f"  {medaglia} {r['nick']:<20} {r['points']}")
     else:
-        build(net).run()
+        build(net, nets).run()
 
 
 if __name__ == "__main__":

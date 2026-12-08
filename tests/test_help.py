@@ -1,4 +1,4 @@
-"""`!help` / `!giochi` di gamebot: una risposta sola (impiccato.py), in
+"""`!help` / `!giochi` del bot dei giochi: una risposta sola (impiccato.py), in
 canale, con cooldown per canale, e un testo che non promette comandi che non
 esistono.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""sillabah — il gioco delle sillabe, rifatto sul regolamento del forum di
-example.org (2008). Ordine di vjt (2026-10-10 23:43, «si si si vai»).
+"""sillabah — il gioco delle sillabe, rifatto sul regolamento di un gioco da
+forum del 2008.
 
 Stessa forma di impiccato.py, apposta: tail del bot.log, match dei PRIVMSG,
 stato su json, risposte scritte sulla FIFO del bot. `bot.py` NON viene toccato.
@@ -36,9 +36,9 @@ Aggiunte mie, dichiarate:
     non dice da quale canale viene. Con due partite vive su due canali una
     parola non saprebbe dove andare.
 
-PUNTEGGI PER RETE, come l'impiccato: su IRCnet non ci sono i services, un nick
-li' non prova niente, e mescolare le classifiche regalerebbe a chiunque i punti
-di un omonimo.
+PUNTEGGI PER RETE, come l'impiccato: su una rete senza services un nick non
+prova niente, e mescolare le classifiche regalerebbe a chiunque i punti di un
+omonimo.
 
 Il nick del bot non serve per riconoscere le query: il bot vede solo i PRIVMSG
 ai canali in cui sta e quelli a se stesso, quindi un target che non e' un canale
@@ -46,21 +46,23 @@ E' il bot (stesso ragionamento di listgag.py). SILLABAH_NICK serve solo a dire
 in canale a chi scrivere.
 
 CLI:
-  sillabah.py --net azzurra             avvia il daemon su Azzurra (#example)
-  sillabah.py --net azzurra classifica  stampa la classifica e esce
-  sillabah.py --net azzurra prova [n]   pesca n manche dal dizionario vero e le stampa
+  sillabah.py --net <rete>              avvia il daemon (default IRCGAME_MAIN_NET)
+  sillabah.py --net <rete> classifica   stampa la classifica e esce
+  sillabah.py prova [n]                 pesca n manche dal dizionario vero e le stampa
   sillabah.py selftest                  esercita la meccanica senza rete ne' FIFO
 
 Env:
   SILLABAH_HOME    dove sta lo stato (default: la directory del file)
   SILLABAH_PAROLE  path del dizionario
   SILLABAH_DB      path del db sqlite costruito dal dizionario (default nello stato)
-  SILLABAH_NETS    nome|log|fifo|#chan1,#chan2 ; nome2|...  (formato di IMPICCATO_NETS)
+  SILLABAH_NETS    nome|log|fifo|#chan1,#chan2 ; nome2|...  (formato di IMPICCATO_NETS,
+                   obbligatoria per daemon e classifica)
   SILLABAH_LOG     override del bot.log da seguire
   SILLABAH_FIFO    override della FIFO del bot ('' zittisce del tutto)
   SILLABAH_STATE   override del path dello stato json
   SILLABAH_CHANS   override dei canali, separati da virgola
   SILLABAH_NICK    il nick del bot, solo per l'annuncio (default gamebot)
+  IRCGAME_LOCKS  IRCGAME_MAIN_NET  IRCGAME_FOREIGN_BOTS   (vedi ircgame.py)
 """
 import json
 import os
@@ -78,7 +80,7 @@ from pathlib import Path
 
 import ircgame
 
-# Stato e dati vivono in posti diversi nella jail (vedi IMPICCATO_HOME): il
+# Stato e dati possono vivere in posti diversi (vedi IMPICCATO_HOME): il
 # dizionario viaggia col codice, lo stato no.
 HERE = Path(__file__).resolve().parent
 REPO = Path(os.environ.get("SILLABAH_HOME", HERE))
@@ -87,57 +89,21 @@ DB = Path(os.environ.get("SILLABAH_DB", REPO / "sillabah_parole.db"))
 BOT_NICK = os.environ.get("SILLABAH_NICK", "gamebot")
 
 
-def _default_nets():
-    """Una rete sola di default: Azzurra, #example, come l'impiccato."""
-    return {
-        "azzurra": {
-            "log": REPO / "bot.log",
-            "fifo": REPO / "bot.send",
-            "state": REPO / "sillabah_state.json",
-            "chans": {"#example"},
-        },
-    }
-
-
 def load_nets():
-    """`SILLABAH_NETS` se c'e', altrimenti la rete di default.
-
-    Stesso formato di IMPICCATO_NETS e SUORE_NETS:
+    """`SILLABAH_NETS`, obbligatoria. Stesso formato di IMPICCATO_NETS e
+    SUORE_NETS:
 
         nome|path/bot.log|path/bot.send|#chan1,#chan2 ; nome2|...
 
     Lo stato di ogni rete e' `sillabah_state.<rete>.json` sotto REPO, tranne
-    'azzurra' che non ha suffisso, come per l'impiccato."""
-    raw = os.environ.get("SILLABAH_NETS", "").strip()
-    if not raw:
-        return _default_nets()
-    nets = {}
-    for record in raw.split(";"):
-        record = record.strip()
-        if not record:
-            continue
-        parts = record.split("|")
-        if len(parts) != 4:
-            raise SystemExit(f"sillabah: record malformato in SILLABAH_NETS: "
-                             f"{record!r} — serve nome|log|fifo|canali")
-        name, log, fifo, chanspec = (p.strip() for p in parts)
-        chans = {c.strip().lower() for c in chanspec.split(",") if c.strip()}
-        if not chans:
-            raise SystemExit(f"sillabah: la rete {name!r} non ha canali")
-        suffix = "" if name == "azzurra" else f".{name}"
-        nets[name] = {"log": Path(log), "fifo": Path(fifo), "chans": chans,
-                      "state": REPO / f"sillabah_state{suffix}.json"}
-    return nets
-
-
-NETS = load_nets()
+    IRCGAME_MAIN_NET che non ha suffisso, come per l'impiccato."""
+    return ircgame.load_nets("SILLABAH_NETS", "sillabah_state", REPO)
 
 # Quanto dura una manche, e la pausa fra una e l'altra.
 MANCHE_S = 60
 PAUSA_S = 10
 # Manche di fila senza nessuna parola dopo le quali la partita si chiude: tre
-# da 60s, i tre minuti di silenzio che valgono per tutti i giochi (player,
-# #example 2026-10-25 00:56).
+# da 60s, i tre minuti di silenzio che valgono per tutti i giochi.
 IDLE_MANCHE = 3
 # Quante manche dura una partita se nessuno chiede altro, e il tetto a quello
 # che si puo' chiedere: `!sillabah 500` e' un'ora e mezza di canale occupato.
@@ -183,8 +149,8 @@ VALORI = {
 # Il target puo' essere un canale O il bot stesso (query): tutto quello che non
 # comincia con '#' o '&' e' una query a noi. Le righe '>' sono le nostre e non
 # combaciano: il pattern vuole '<'.
-# Le parole valgono anche in NOTICE al bot (/notice gamebot parola): cosi'
-# non si cambia buffer (player, via vjt 2026-10-11). Solo in query, e mai dai
+# Le parole valgono anche in NOTICE al bot (/notice <bot> parola): cosi'
+# non si cambia buffer. Solo in query, e mai dai
 # servizi: NickServ & co mandano NOTICE al bot, e ognuna si piglierebbe un
 # «Nessuna partita in corso» di risposta.
 PRIVMSG_PAT = re.compile(
@@ -214,7 +180,7 @@ CLASSIFICA_PAT = re.compile(
     r'^!\s*classifica(?:\s+(?P<game>\S+))?\s*$', re.IGNORECASE)
 MY_GAME = ("sillabah", "sillaba", "sillabe")
 DELETE_PAT = re.compile(r'^-\s*delete\s*$', re.IGNORECASE)
-# Le giocate di Cards Against Humanity in query a gamebot (cah.py).
+# Le giocate di Cards Against Humanity in query al bot (cah.py).
 CAH_QUERY_PAT = re.compile(r'^pl\s+[\d\s,]+$', re.IGNORECASE)
 
 
@@ -248,7 +214,7 @@ class Dizionario:
     """Le parole ammesse, in forma normalizzata, con la grafia da mostrare.
 
     Stanno in sqlite, non in RAM: 845k forme in un dict erano 200 MB di
-    processo (vjt, 2026-10-11: «perche' tenerlo in memoria»). Il default e'
+    processo. Il default e'
     un db in memoria, per i test; load_parole() ne apre uno su file.
 
     Due grafie possono dare la stessa forma (`papa` e `papà`): per il gioco
@@ -497,7 +463,7 @@ class Sillabah:
         self._last_reply = {}           # nick -> istante dell'ultima risposta in query
         self._budget = deque()          # istanti delle ultime risposte in query
         # Una partita per canale fra tutti i giochi (ircgame, IRCGAME_LOCKS);
-        # il Tracker serve solo a vedere se c'e' GameBot nel canale.
+        # il Tracker serve solo a vedere se c'e' un bot di giochi esterno.
         self.tracker = ircgame.Tracker()
         self.lock = ircgame.ChannelLock(net, "Sillabah", locks)
 
@@ -873,7 +839,7 @@ class Sillabah:
         p = subprocess.Popen(["tail", "-F", "-n", "0", self.log],
                              stdout=subprocess.PIPE, text=True, errors="replace")
         time.sleep(1)                   # il tail prima del NAMES
-        for chan in sorted(self.chans):  # chi c'e' (GameBot?) nei canali
+        for chan in sorted(self.chans):  # chi c'e' (un bot esterno?) nei canali
             if self.talk:
                 ircgame.fifo_write(self.fifo, f"RAW:sillabah NAMES {chan}\n")
         try:
@@ -922,8 +888,8 @@ def selftest():
 
 # ----------------------------------------------------------------------- main
 
-def build(net, talk=True, diz=None):
-    cfg = NETS[net]
+def build(net, nets, talk=True, diz=None):
+    cfg = nets[net]
     chans = os.environ.get("SILLABAH_CHANS")
     return Sillabah(
         net,
@@ -938,7 +904,7 @@ def build(net, talk=True, diz=None):
 
 def main():
     argv = sys.argv[1:]
-    net = "azzurra"
+    net = ircgame.MAIN_NET
     if "--net" in argv:
         i = argv.index("--net")
         net = argv[i + 1]
@@ -947,17 +913,7 @@ def main():
     if cmd == "selftest":
         selftest()
         return
-    if net not in NETS:
-        raise SystemExit(f"sillabah: rete sconosciuta {net!r} (usa: {', '.join(NETS)})")
-    if cmd == "classifica":
-        g = build(net, talk=False, diz=Dizionario([]))
-        rows = g.ranking()
-        if not rows:
-            print("(nessun punto)")
-        for i, r in enumerate(rows):
-            medaglia = MEDAGLIE[i] if i < len(MEDAGLIE) else " ·"
-            print(f"  {medaglia} {r['nick']:<20} {r['points']}")
-    elif cmd == "prova":
+    if cmd == "prova":
         diz = load_parole()
         n = int(argv[1]) if len(argv) > 1 else 10
         print(f"dizionario: {len(diz)} forme, {diz.n_corte} entro {LIMITE_MAX} lettere")
@@ -965,8 +921,20 @@ def main():
             s, limite, best, nsol = scegli_sillaba(diz)
             print(f"  {s.upper():<4} max {limite}  {nsol:>5} soluzioni  "
                   f"migliore {diz.grafia[best]} ({punteggio(best)})")
+        return
+    nets = load_nets()
+    if net not in nets:
+        raise SystemExit(f"sillabah: rete sconosciuta {net!r} (usa: {', '.join(nets)})")
+    if cmd == "classifica":
+        g = build(net, nets, talk=False, diz=Dizionario([]))
+        rows = g.ranking()
+        if not rows:
+            print("(nessun punto)")
+        for i, r in enumerate(rows):
+            medaglia = MEDAGLIE[i] if i < len(MEDAGLIE) else " ·"
+            print(f"  {medaglia} {r['nick']:<20} {r['points']}")
     else:
-        build(net).run()
+        build(net, nets).run()
 
 
 if __name__ == "__main__":
