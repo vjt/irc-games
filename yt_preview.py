@@ -95,6 +95,10 @@ LOG = os.environ.get("YT_LOG", str(ROOT / "bot.log"))
 FIFO = os.environ.get("YT_FIFO", str(ROOT / "bot.send"))
 CHANNELS = {c.strip() for c in os.environ.get(
     "YT_CHANS", "#example,#example").split(",") if c.strip()}
+# Nicks gamebot never answers, comma-separated: other bots, whose links would
+# otherwise get his line under their own.
+IGNORE = {n.strip().lower() for n in os.environ.get(
+    "YT_IGNORE", "").split(",") if n.strip()}
 
 # Data API v3 key. vjt's call (#example 2026-09-13 11:57, "no usiamo l'api key,
 # poi la registro") after the scraper turned out to be unusable from the jail:
@@ -902,7 +906,7 @@ def daemon():
     for line in p.stdout:
         deferred.feed(line.rstrip("\n"))
         m = PRIVMSG_PAT.search(line)
-        if not m:
+        if not m or m.group("nick").lower() in IGNORE:
             continue
         chan = m.group("chan")
         text = m.group("text")
