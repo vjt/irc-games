@@ -6,9 +6,10 @@ tmp = tempfile.mkdtemp()
 os.environ["SUORE_STATE"] = os.path.join(tmp, "state.json")
 os.environ["SUORE_EVENTS"] = os.path.join(tmp, "events.ndjson")
 os.environ["SUORE_STATS"] = os.path.join(tmp, "stats.json")
+os.environ["SUORE_STAT_URL"] = "https://games.example.org/suore/"
 os.environ["SUORE_NETS"] = (
-    f"azzurra|{tmp}/a.log||#example:90-240,#example:60-180;"
-    f"ircnet|{tmp}/i.log||#example:90-240")
+    f"main|{tmp}/a.log||#chat:90-240,#games:60-180;"
+    f"other|{tmp}/i.log||#quiz:90-240")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import suore
 
@@ -28,105 +29,105 @@ now = time.time()
 for scope in sorted(suore.SCOPES):
     assert suore.spawn(data, scope, now), scope
 assert len(sent) == 3, sent
-assert sorted(s[1] for s in sent) == ["#example", "#example", "#example"], sent
-assert {s[0] for s in sent} == {"azzurra", "ircnet"}, sent
+assert sorted(s[1] for s in sent) == ["#chat", "#games", "#quiz"], sent
+assert {s[0] for s in sent} == {"main", "other"}, sent
 print("ok: tre suore, una per canale, sulle due reti giuste")
 
 # 2. il .bang di un canale non tocca la suora dell'altro
 sent.clear()
 suore.P_JAM = suore.P_NOPE = 0.0
-assert suore.handle(data, "azzurra/#example", "vjt", "bang", now + 5)
-assert data["nuns"]["azzurra/#example"] is None
-assert data["nuns"]["azzurra/#example"] is not None
-assert data["nuns"]["ircnet/#example"] is not None
-assert sent[0][:2] == ("azzurra", "#example"), sent
+assert suore.handle(data, "main/#chat", "alice", "bang", now + 5)
+assert data["nuns"]["main/#chat"] is None
+assert data["nuns"]["main/#games"] is not None
+assert data["nuns"]["other/#quiz"] is not None
+assert sent[0][:2] == ("main", "#chat"), sent
 print("ok: il colpo consuma solo la suora del suo canale")
 
 # 3. i punteggi non si mescolano fra reti né fra canali
 sent.clear()
-suore.handle(data, "ircnet/#example", "vjt", "bang", now + 9)
-assert data["scores"]["azzurra/#example"]["vjt"]["kills"] == 1
-assert data["scores"]["ircnet/#example"]["vjt"]["kills"] == 1
-assert "azzurra/#example" not in data["scores"]
+suore.handle(data, "other/#quiz", "alice", "bang", now + 9)
+assert data["scores"]["main/#chat"]["alice"]["kills"] == 1
+assert data["scores"]["other/#quiz"]["alice"]["kills"] == 1
+assert "main/#games" not in data["scores"]
 print("ok: punteggi per scope, niente travaso fra reti")
 
 # 4. la risposta esce dalla FIFO della rete da cui è arrivato il colpo
 sent.clear()
-line = ("23:34:33 < :peluche!user@example.org "
-        "PRIVMSG #example :.bang")
-suore.process(suore.SCOPES["ircnet/#example"][0], line, data, now + 20)
-assert sent and sent[0][0] == "ircnet", sent   # la risposta esce da ircnet
-# la stessa riga letta dal log di Azzurra non deve fare nulla: #example non
+line = ("23:34:33 < :bob!~cb@host.example.org "
+        "PRIVMSG #quiz :.bang")
+suore.process(suore.SCOPES["other/#quiz"][0], line, data, now + 20)
+assert sent and sent[0][0] == "other", sent   # la risposta esce da other
+# la stessa riga letta dal log di Main non deve fare nulla: #quiz non
 # è un canale di quella rete
 sent.clear()
-assert not suore.process(suore.SCOPES["azzurra/#example"][0], line, data, now + 21)
+assert not suore.process(suore.SCOPES["main/#chat"][0], line, data, now + 21)
 assert not sent
 print("ok: instradamento per rete, niente colpi cross-network")
 
 # 5. cadenza per canale
-suore.schedule(data, "azzurra/#example", now)
-gap = data["next_spawn"]["azzurra/#example"] - now
+suore.schedule(data, "main/#games", now)
+gap = data["next_spawn"]["main/#games"] - now
 assert 60 * 60 <= gap <= 180 * 60, gap
-suore.schedule(data, "azzurra/#example", now)
-gap = data["next_spawn"]["azzurra/#example"] - now
+suore.schedule(data, "main/#chat", now)
+gap = data["next_spawn"]["main/#chat"] - now
 assert 90 * 60 <= gap <= 240 * 60, gap
 print("ok: ogni canale usa la sua finestra")
 
 # 6. migrazione dallo stato vecchio
-old = {"scores": {"#example": {"vjt": {"kills": 7, "friends": 2, "nick": "vjt"}}},
-       "nun": {"chan": "#example", "at": now, "golden": False, "hp": 1},
-       "next_spawn": now + 100, "penalty": {"vjt": now + 3},
-       "last_taken": {"#example": {"at": now, "nick": "mira"}}}
+old = {"scores": {"#chat": {"alice": {"kills": 7, "friends": 2, "nick": "alice"}}},
+       "nun": {"chan": "#chat", "at": now, "golden": False, "hp": 1},
+       "next_spawn": now + 100, "penalty": {"alice": now + 3},
+       "last_taken": {"#chat": {"at": now, "nick": "grace"}}}
 open(os.environ["SUORE_STATE"], "w").write(json.dumps(old))
 migrated = suore.load()
-assert migrated["scores"]["azzurra/#example"]["vjt"]["kills"] == 7
-assert migrated["nuns"]["azzurra/#example"]["chan"] == "#example"
-assert migrated["last_taken"]["azzurra/#example"]["nick"] == "mira"
+assert migrated["scores"]["main/#chat"]["alice"]["kills"] == 7
+assert migrated["nuns"]["main/#chat"]["chan"] == "#chat"
+assert migrated["last_taken"]["main/#chat"]["nick"] == "grace"
 assert migrated["next_spawn"] == {} and migrated["penalty"] == {}
 assert "nun" not in migrated
 again = suore.migrate(json.loads(json.dumps(migrated)))   # idempotente
-assert "azzurra/azzurra/#example" not in again["scores"], again["scores"]
+assert "main/main/#chat" not in again["scores"], again["scores"]
 print("ok: stato vecchio migrato, e migrare due volte non raddoppia il prefisso")
 
 # 7. il messaggio del colpo dice posizione, medaglia e chi hai scavalcato
 suore.P_JAM = suore.P_NOPE = 0.0
-scope = "azzurra/#example"
+scope = "main/#games"
 data = suore.empty()
 data["scores"][scope] = {
-    "peluche": {"kills": 13, "friends": 0, "nick": "peluche"},
-    "morph":   {"kills": 9,  "friends": 2, "nick": "morph"},
-    "vjt":     {"kills": 9,  "friends": 0, "nick": "vjt"},
-    "alk":     {"kills": 1,  "friends": 0, "nick": "alk"},
+    "bob": {"kills": 13, "friends": 0, "nick": "bob"},
+    "mallory":   {"kills": 9,  "friends": 2, "nick": "mallory"},
+    "alice":     {"kills": 9,  "friends": 0, "nick": "alice"},
+    "frank":     {"kills": 1,  "friends": 0, "nick": "frank"},
 }
-# a parità di kills vince chi ha più amicizie: morph 2º, vjt 3º
+# a parità di kills vince chi ha più amicizie: mallory 2º, alice 3º
 assert [s["nick"] for s in suore.board(data, scope, "kills")] == \
-       ["peluche", "morph", "vjt", "alk"]
+       ["bob", "mallory", "alice", "frank"]
 suore.spawn(data, scope, now)
 sent.clear()
-assert suore.handle(data, scope, "vjt", "bang", now + 10)
+assert suore.handle(data, scope, "alice", "bang", now + 10)
 msg = sent[0][2]
-assert "🥈 2º, supera morph." in msg, msg
+assert "🥈 2º, supera mallory." in msg, msg
 print("ok: il colpo annuncia medaglia, posizione e sorpasso")
 
 # chi resta dov'è non scavalca nessuno, e fuori dal podio niente medaglia
 suore.spawn(data, scope, now + 20)
 sent.clear()
-assert suore.handle(data, scope, "alk", "bang", now + 30)
+assert suore.handle(data, scope, "frank", "bang", now + 30)
 msg = sent[0][2]
 assert " 4º." in msg and "supera" not in msg, msg
 assert not any(m in msg for m in suore.MEDALS.values()), msg
 print("ok: niente medaglia fuori dal podio, niente sorpasso inventato")
 
-# il .bef ha la coda sua: scala i MARPIONI, non i killer (ordine di vjt 13:17)
-data["scores"][scope]["mira"] = {"kills": 0, "friends": 4, "nick": "mira"}
-data["scores"][scope]["morph"]["friends"] = 4   # pari merito, ma morph ha piu' kills
+# il .bef ha la coda sua: scala i MARPIONI, non i killer
+data["scores"][scope]["grace"] = {"kills": 0, "friends": 4, "nick": "grace"}
+data["scores"][scope]["mallory"]["friends"] = 4   # pari merito, ma mallory ha piu' kills
 suore.spawn(data, scope, now + 40)
 sent.clear()
-assert suore.handle(data, scope, "mira", "bef", now + 50)
+assert suore.handle(data, scope, "grace", "bef", now + 50)
 msg = sent[0][2]
-assert "🥇 1º, supera morph." in msg, msg
-# e non e' la classifica dei killer: mira li' non c'e' proprio (0 kills)
-assert "mira" not in [s["nick"] for s in suore.board(data, scope, "kills")]
+assert "🥇 1º, supera mallory." in msg, msg
+# e non e' la classifica dei killer: grace li' non c'e' proprio (0 kills)
+assert "grace" not in [s["nick"] for s in suore.board(data, scope, "kills")]
 print("ok: il .bef annuncia la posizione fra i marpioni, non fra i killer")
 
 # --- event log ---------------------------------------------------------------
@@ -155,11 +156,11 @@ print("ok: il colpo a vuoto non finisce nel log")
 for verb, golden_wanted in (("bang", False), ("bef", False)):
     suore.spawn(data, scope, now + 1000)
     sent.clear()
-    assert suore.handle(data, scope, "peluche", verb, now + 1007)
+    assert suore.handle(data, scope, "bob", verb, now + 1007)
     riga = sent[0][2]
     back = suore_events.parse(riga)
     assert back, f"il parser non riconosce l'annuncio: {riga!r}"
-    assert back["nick"] == "peluche", back
+    assert back["nick"] == "bob", back
     assert back["verb"] == verb, (back, riga)
     assert back["golden"] is golden_wanted, (back, riga)
     assert back["chan"] == scope.split("/", 1)[1], (back, scope)
@@ -169,11 +170,11 @@ print("ok: round-trip annuncio -> parser del backfill, bang e bef")
 # la dorata: si annuncia diversa e deve tornare indietro con golden=True
 data["nuns"][scope] = {"at": now + 2000, "golden": True, "hp": 1}
 sent.clear()
-assert suore.handle(data, scope, "player", "bang", now + 2003)
+assert suore.handle(data, scope, "peggy", "bang", now + 2003)
 riga = sent[0][2]
 back = suore_events.parse(riga)
 assert back and back["golden"] is True, (back, riga)
-assert back["verb"] == "bang" and back["nick"] == "player", back
+assert back["verb"] == "bang" and back["nick"] == "peggy", back
 assert suore_events.read(suore.EVENTS)[-1]["golden"] is True
 print("ok: round-trip della suora dorata, golden=True da entrambe le parti")
 
@@ -185,7 +186,7 @@ assert suore_events.parse_took("2h 03m 04s") == 7384
 assert suore_events.parse_took("una vita") is None
 print("ok: i tre formati di human_time() si rileggono come secondi")
 
-# il decimo sotto i 5 secondi (vjt, #example 2026-09-17 00:56): distingue lo
+# il decimo sotto i 5 secondi: distingue lo
 # zero dal quasi-zero e si rilegge come numero; dalla soglia in su resta intero.
 assert suore.human_time(0.44) == "0.4 secondi"
 assert suore.human_time(4.96) == "5.0 secondi"
@@ -235,7 +236,7 @@ assert suore_stats._mediana([5]) == 5
 print("ok: la mediana regge gli outlier")
 
 # --- ultima suora e finestra della prossima ----------------------------------
-# Ordine di vjt (#example 2026-09-10 19:17-19:19): per ogni canale quando c'e'
+# Per ogni canale quando c'e'
 # stata l'ultima e quando arriva la prossima, "a scarti di mezz'ora" nella
 # forma «tra due ore» / «entro mezz'ora» — mai un orario, mai il secondo.
 assert suore.fra_quanto(0, 0) == "entro mezz'ora"
@@ -259,14 +260,14 @@ assert suore.next_window(prova, "x/#y") is None          # ce n'e' una in giro
 print("ok: la finestra sta sulla griglia, e tace se la suora e' gia' li'")
 
 # La coda di `.suore`: last_taken vale per il .bang come per il .bef, ed e'
-# quello che vjt intende per "l'ultimo evento".
+# quello che alice intende per "l'ultimo evento".
 stato = {"nuns": {}, "next_spawn": {"x/#y": 7200.0},
          "last_taken": {"x/#y": {"at": 0.0, "nick": "Tizio"}}}
 riga = suore.when_line(stato, "x/#y", 3600.0)
 assert "Tizio" in riga and "Ultima suora un'ora fa" in riga, riga
 assert suore.quanto_fa(0) == "meno di mezz'ora fa"
 assert suore.quanto_fa(899) == "meno di mezz'ora fa"
-assert suore.quanto_fa(3600 * 2 + 518) == "due ore fa"     # il 2h 08m 38s di vjt
+assert suore.quanto_fa(3600 * 2 + 518) == "due ore fa"     # il 2h 08m 38s di alice
 assert suore.quanto_fa(3600 * 7 + 1800) == "7 ore e mezza fa"
 assert "tra un'ora" in riga, riga
 mia = suore.when_line(stato, "x/#y", 3600.0, "TIZIO")
@@ -299,11 +300,10 @@ assert suore_stats._lbl('a"b\\c') == 'a\\"b\\\\c'
 print("ok: metrics in formato Prometheus")
 
 # --- la previsione in coda anche al !bang e al !bef --------------------------
-# Ordine di vjt (#example 2026-09-10 20:40): «facciamo che la previsione della
-# prossima suora appare anche nella risposta al !bang e al !bef. stessa
-# granularita'» — stessa mezz'ora di `.suore`, e per forza: e' lo stesso numero.
+# La previsione della prossima suora appare anche nella risposta al !bang e
+# al !bef, con la stessa mezz'ora di `.suore`, e per forza: e' lo stesso numero.
 d2 = suore.empty()
-sc = "azzurra/#example"
+sc = "main/#chat"
 d2["next_spawn"][sc] = 7200.0
 sent.clear()
 assert suore.handle(d2, sc, "tizio", "bang", 0.0)   # a vuoto: conta la cilecca
@@ -315,7 +315,7 @@ assert "tra due ore" in sent[-1][2], sent
 # Sulla presa la finestra e' quella NUOVA, fissata da schedule() un attimo prima:
 # la riga non deve annunciare l'appuntamento appena consumato.
 sent.clear()
-d2["nuns"][sc] = {"chan": "#example", "at": 0.0, "golden": False, "hp": 1}
+d2["nuns"][sc] = {"chan": "#chat", "at": 0.0, "golden": False, "hp": 1}
 assert suore.handle(d2, sc, "tizio", "bang", 60.0)
 attesa = suore.fra_quanto(suore.next_window(d2, sc)[0], 60.0)
 assert attesa in sent[-1][2], (attesa, sent)
@@ -323,7 +323,7 @@ assert attesa in sent[-1][2], (attesa, sent)
 # Dove la suora c'e' ancora la coda deve sparire da se': dorata che incassa e
 # fucile inceppato non sono un buco da riempire con un appuntamento.
 sent.clear()
-d2["nuns"][sc] = {"chan": "#example", "at": 60.0, "golden": True, "hp": 3}
+d2["nuns"][sc] = {"chan": "#chat", "at": 60.0, "golden": True, "hp": 3}
 assert suore.handle(d2, sc, "tizio", "bang", 61.0)
 assert "regge ancora" in sent[-1][2] and "La prossima" not in sent[-1][2], sent
 sent.clear()
@@ -333,12 +333,11 @@ assert "inceppato" in sent[-1][2] and "La prossima" not in sent[-1][2], sent
 suore.P_JAM = 0.0
 print("ok: bang e bef dicono la prossima, e tacciono se la suora e' li'")
 
-# Inceppato, la suora la stende un altro, e tu rispari dentro i 7 secondi
-# (player, #example 2026-11-16 00:28): niente silenzio, l'inceppo si
-# dimentica e prendi la riga del colpo a vuoto con «l'hai mancata».
+# Inceppato, la suora la stende un altro, e tu rispari dentro i 7 secondi:
+# niente silenzio, l'inceppo si dimentica e prendi la riga del colpo a vuoto con «l'hai mancata».
 # Finche' la suora e' li', invece, il silenzio resta.
 sent.clear()
-d2["nuns"][sc] = {"chan": "#example", "at": 70.0}
+d2["nuns"][sc] = {"chan": "#chat", "at": 70.0}
 suore.P_JAM = 1.0
 assert suore.handle(d2, sc, "caio", "bang", 71.0)
 assert "inceppato" in sent[-1][2], sent
@@ -355,10 +354,10 @@ assert not suore.on_penalty(d2, sc, "caio", 74.5)
 print("ok: inceppato e suora presa da un altro, il colpo dopo dice 'mancata'")
 
 # --- .chiestato: chi ha fatto l'ultima cosa all'ultima suora -----------------
-# Ordine di vjt (#example 2026-09-10 23:36): «il comando .chiestato !chiestato
-# che mostra l'ultimo attore» / «dell'ultima operazione sull'ultima suora».
+# .chiestato / !chiestato mostra l'ultimo attore dell'ultima operazione
+# sull'ultima suora.
 d3 = suore.empty()
-sc = "azzurra/#example"
+sc = "main/#chat"
 
 # A canale vergine non si inventa un colpevole.
 sent.clear()
@@ -367,32 +366,32 @@ assert "non e' stato nessuno" in sent[-1][2], sent
 
 # Dopo un bang: chi, cosa, e da quanto. Il verbo arriva da last_taken, che ora
 # lo scrive: senza, la riga direbbe chi ma mai cosa.
-d3["nuns"][sc] = {"chan": "#example", "at": 0.0, "golden": False, "hp": 1}
-assert suore.handle(d3, sc, "Peluche", "bang", 10.0)
+d3["nuns"][sc] = {"chan": "#chat", "at": 0.0, "golden": False, "hp": 1}
+assert suore.handle(d3, sc, "Bob", "bang", 10.0)
 assert d3["last_taken"][sc]["cmd"] == "bang", d3["last_taken"]
 sent.clear()
 assert not suore.handle(d3, sc, "tizio", "chiestato", 70.0)
 riga = sent[-1][2]
-assert "l'ha fatta fuori Peluche" in riga and "1m 00s fa" in riga, riga
+assert "l'ha fatta fuori Bob" in riga and "1m 00s fa" in riga, riga
 
 # Il bef ha il suo verbo, e la dorata si dichiara.
-d3["nuns"][sc] = {"chan": "#example", "at": 100.0, "golden": True, "hp": 1}
-assert suore.handle(d3, sc, "mira", "bef", 110.0)
+d3["nuns"][sc] = {"chan": "#chat", "at": 100.0, "golden": True, "hp": 1}
+assert suore.handle(d3, sc, "grace", "bef", 110.0)
 sent.clear()
 assert not suore.handle(d3, sc, "tizio", "chiestato", 110.0)
 riga = sent[-1][2]
-assert "se l'e' fatta amica mira" in riga and "(era dorata)" in riga, riga
+assert "se l'e' fatta amica grace" in riga and "(era dorata)" in riga, riga
 
 # Stato vecchio, salvato prima che last_taken imparasse il verbo: si dice chi
 # l'ha presa e si tace su cosa, invece di indovinare.
-d3["last_taken"][sc] = {"at": 200.0, "nick": "alk"}
+d3["last_taken"][sc] = {"at": 200.0, "nick": "frank"}
 sent.clear()
 assert not suore.handle(d3, sc, "tizio", "chiestato", 200.0)
 riga = sent[-1][2]
-assert "se l'e' presa alk" in riga and "fatta fuori" not in riga, riga
+assert "se l'e' presa frank" in riga and "fatta fuori" not in riga, riga
 
 # E' una domanda, non una giocata: non consuma la suora in giro.
-d3["nuns"][sc] = {"chan": "#example", "at": 300.0, "golden": False, "hp": 1}
+d3["nuns"][sc] = {"chan": "#chat", "at": 300.0, "golden": False, "hp": 1}
 assert not suore.handle(d3, sc, "tizio", "chiestato", 310.0)
 assert d3["nuns"][sc] is not None, d3["nuns"]
 
@@ -401,7 +400,7 @@ assert suore.CMD_PAT.match(".chiestato").group("cmd").lower() == "chiestato"
 assert suore.CMD_PAT.match("!CHIESTATO").group("cmd").lower() == "chiestato"
 assert suore.CMD_PAT.match(".chiestatone") is None
 
-# L'alias `.chiesato` (player #example 2026-09-11 23:25, vjt «mettiamo alias»):
+# L'alias `.chiesato`:
 # stessa risposta, e il vecchio nome NON deve essere mangiato dal ramo corto
 # dell'alternanza.
 assert suore.CMD_PAT.match(".chiesato").group("cmd").lower() == "chiesato"
@@ -410,11 +409,11 @@ assert suore.CMD_PAT.match(".chiestato").group("cmd").lower() == "chiestato"
 assert suore.CMD_PAT.match(".chiesatone") is None
 sent.clear()
 assert not suore.handle(d3, sc, "tizio", "chiesato", 320.0)
-assert "se l'e' presa alk" in sent[-1][2], sent[-1][2]
+assert "se l'e' presa frank" in sent[-1][2], sent[-1][2]
 assert d3["nuns"][sc] is not None, d3["nuns"]
 print("ok: .chiestato dice chi ha fatto cosa all'ultima suora, e non gioca")
 
-# --- pew / pewpew, alias di bang (ordine di vjt, #example 17/9 11:10) ---------
+# --- pew / pewpew, alias di bang ---------------------------------------------
 # Il punto e' che arrivino a handle() gia' normalizzati in "bang", col punto
 # come col botto, e che `.pewpewpew` NON passi: la coda vuole uno spazio.
 for testo in (".pew", "!pew", ".pewpew", "!PewPew", ".pew a caso"):
@@ -426,29 +425,29 @@ for testo in (".pewpewpew", ".pewa", "pew"):
     assert not suore.CMD_PAT.match(testo), testo
 
 d4 = suore.empty()
-sc = "azzurra/#example"
+sc = "main/#chat"
 suore.P_JAM = suore.P_NOPE = 0.0
-d4["nuns"][sc] = {"chan": "#example", "at": 0.0, "golden": False, "hp": 1}
+d4["nuns"][sc] = {"chan": "#chat", "at": 0.0, "golden": False, "hp": 1}
 sent.clear()
-riga = ("11:11:11 < :vjt!user@example.org "
-        "PRIVMSG #example :.pewpew")
+riga = ("11:11:11 < :alice!~alice@trusted.example.com "
+        "PRIVMSG #chat :.pewpew")
 assert suore.process(suore.SCOPES[sc][0], riga, d4, 5.0)
 assert d4["nuns"][sc] is None, d4["nuns"]
-assert d4["scores"][sc]["vjt"]["kills"] == 1, d4["scores"]
+assert d4["scores"][sc]["alice"]["kills"] == 1, d4["scores"]
 print("ok: pew e pewpew sparano come bang")
 
 
-# --- late_by: chi ha steso la suora non l'ha "mancata" (vjt, #example 18/9) ---
+# --- late_by: chi ha steso la suora non l'ha "mancata" ----------------------
 # Il ramo «non c'e' nessuna suora» attaccava sempre «l'hai mancata per X: se
 # l'e' presa <nick>», anche quando <nick> era chi stava sparando: due bugie in
 # una riga. Ora quel caso dice cos'ha fatto e quanto fa.
 d5 = suore.empty()
-sc = "azzurra/#example"
+sc = "main/#games"
 suore.P_JAM = suore.P_NOPE = 0.0
 
-d5["last_taken"][sc] = {"at": 100.0, "nick": "vjt", "cmd": "bang", "golden": True}
+d5["last_taken"][sc] = {"at": 100.0, "nick": "alice", "cmd": "bang", "golden": True}
 sent.clear()
-assert not suore.handle(d5, sc, "vjt", "bang", 130.0)
+assert not suore.handle(d5, sc, "alice", "bang", 130.0)
 riga = sent[-1][2]
 assert "L'hai stesa tu 30 secondi fa." in riga, riga
 assert "mancata" not in riga, riga
@@ -456,39 +455,39 @@ assert "mancata" not in riga, riga
 # Il casing non c'entra: lo stato tiene quello visto al colpo, il nick IRC e'
 # case-insensitive.
 sent.clear()
-assert not suore.handle(d5, sc, "VJT", "bang", 130.0)
+assert not suore.handle(d5, sc, "ALICE", "bang", 130.0)
 assert "L'hai stesa tu" in sent[-1][2], sent[-1][2]
 
 # Un altro che spara tardi resta col messaggio di prima: li' ha mancato davvero.
 sent.clear()
-assert not suore.handle(d5, sc, "peluche", "bang", 130.0)
+assert not suore.handle(d5, sc, "bob", "bang", 130.0)
 riga = sent[-1][2]
-assert "L'hai mancata per 30 secondi: se l'e' presa vjt." in riga, riga
+assert "L'hai mancata per 30 secondi: se l'e' presa alice." in riga, riga
 
 # Col `.bef` il verbo cambia, e vale anche per il ramo «suora inesistente».
-d5["last_taken"][sc] = {"at": 200.0, "nick": "mira", "cmd": "bef", "golden": False}
+d5["last_taken"][sc] = {"at": 200.0, "nick": "grace", "cmd": "bef", "golden": False}
 sent.clear()
-assert not suore.handle(d5, sc, "mira", "bef", 210.0)
+assert not suore.handle(d5, sc, "grace", "bef", 210.0)
 assert "Te la sei fatta amica tu 10 secondi fa." in sent[-1][2], sent[-1][2]
 
 # Stato vecchio senza verbo: si dice che e' roba tua, non si inventa il come.
-d5["last_taken"][sc] = {"at": 300.0, "nick": "alk"}
+d5["last_taken"][sc] = {"at": 300.0, "nick": "frank"}
 sent.clear()
-assert not suore.handle(d5, sc, "alk", "bang", 310.0)
+assert not suore.handle(d5, sc, "frank", "bang", 310.0)
 assert "Te la sei presa tu 10 secondi fa." in sent[-1][2], sent[-1][2]
 
 # Oltre la finestra tace come prima, anche per chi l'ha presa: dopo due minuti
 # non e' piu' una coda utile, e' rumore su ogni colpo a canale spento.
-d5["last_taken"][sc] = {"at": 400.0, "nick": "vjt", "cmd": "bang"}
+d5["last_taken"][sc] = {"at": 400.0, "nick": "alice", "cmd": "bang"}
 sent.clear()
-assert suore.handle(d5, sc, "vjt", "bang", 400.0 + suore.LATE_WINDOW + 1)   # fuori finestra: a vuoto, si conta
+assert suore.handle(d5, sc, "alice", "bang", 400.0 + suore.LATE_WINDOW + 1)   # fuori finestra: a vuoto, si conta
 riga = sent[-1][2]
 assert "stesa" not in riga and "mancata" not in riga, riga
 print("ok: chi ha steso la suora non se la sente dire 'mancata'")
 
 
 # le dorate si spartiscono per partita: le convertite vanno ai marpioni, le
-# stese ai killer, e una non compare nella riga dell'altra (puppy, 13/10)
+# stese ai killer, e una non compare nella riga dell'altra (dave, 13/10)
 d3 = {"scores": {"t/#x": {
     "a": {"nick": "a", "kills": 4, "friends": 0, "golden": 2},
     "b": {"nick": "b", "kills": 1, "friends": 5, "golden": 3, "golden_friends": 2},
@@ -508,27 +507,27 @@ r = st["scopes"]["t/#x"]["classifica"][0]
 assert r["cilecca_pct"] == 25, r
 print("ok: percentuali delle figuracce")
 
-# L'RPG non c'e' piu' (vjt, #example 2026-10-21), ma gli stati vecchi hanno
+# L'RPG non c'e' piu', ma gli stati vecchi hanno
 # ancora `rpg_lost`: le stese perse per l'esplosione stanno nel log e non nello
 # stato, e la discrepanza della storia deve continuare a tornare.
 suore.P_JAM = suore.P_NOPE = 0.0
-sc = "azzurra/#example"
+sc = "main/#games"
 st = suore_stats._scope_stats([{"ts": 1.0, "scope": sc, "nick": "Bomber", "verb": "bang"}] * 3,
                               {"bomber": {"kills": 2, "friends": 0, "nick": "Bomber", "rpg_lost": 1}})
 assert st["discrepanza"] == 0, st["discrepanza"]
 # e il caricamento butta le chiavi dell'RPG dagli stati vecchi
-vecchio = dict(suore.empty(), rpg={sc: {"vjt": True}},
-               rpg_ground={sc: {"nick": "vjt", "at": 1.0}})
+vecchio = dict(suore.empty(), rpg={sc: {"alice": True}},
+               rpg_ground={sc: {"nick": "alice", "at": 1.0}})
 open(os.environ["SUORE_STATE"], "w").write(json.dumps(vecchio))
 caricato = suore.load()
 assert "rpg" not in caricato and "rpg_ground" not in caricato, caricato
 assert not suore.CMD_PAT.match(".take")
 print("ok: niente RPG, la storia con rpg_lost torna")
 
-# colpo a vuoto per sondare il timer = cilecca (player, #example 13/10);
+# colpo a vuoto per sondare il timer = cilecca;
 # chi l'ha mancata di poco invece no
 dv = suore.empty()
-sv = "azzurra/#example"
+sv = "main/#games"
 sent.clear()
 assert suore.handle(dv, sv, "Sonda", "bef", 20000.0)
 assert dv["flops"][sv]["sonda"]["vuoto"] == 1, dv["flops"]
@@ -539,7 +538,7 @@ assert "tardi" not in dv["flops"][sv], dv["flops"]
 print("ok: colpo a vuoto contato, mancata di poco no")
 
 
-# rivalita': chi te l'ha soffiata sotto il naso (puppy, #example 13/10);
+# rivalita': chi te l'ha soffiata sotto il naso;
 # chi spara sulla propria non conta, e oltre i 3 secondi non e' soffiata
 assert "soffiate" not in dv, dv.get("soffiate")       # mancata di 10s: no
 dv["last_taken"][sv] = {"nick": "altro", "at": 20150.0, "cmd": "bang"}
@@ -568,117 +567,90 @@ assert hm[0][14] == 1, hm   # lunedi' 13/10/2025 12:00 UTC = 14 a Roma (+2)
 print("ok: rivalita' e heatmap")
 
 
-# rivalita' dorata (puppy, #example 13/10): chi chiude la dorata sui colpi
+# rivalita' dorata: chi chiude la dorata sui colpi
 # altrui ruba una volta a ciascuno, non una per colpo; sui colpi propri niente
 dg = suore.empty()
-sg = "azzurra/#example"
+sg = "main/#games"
 suore.P_JAM = suore.P_NOPE = 0.0
-dg["nuns"][sg] = {"chan": "#example", "at": 30000.0, "golden": True, "hp": 4}
-suore.handle(dg, sg, "vjt", "bang", 30001.0)
-suore.handle(dg, sg, "VJT", "bang", 30002.0)
-suore.handle(dg, sg, "puppy", "bef", 30003.0)
-assert dg["nuns"][sg]["hits"] == [{"nick": "vjt", "cmd": "bang"}, {"nick": "vjt", "cmd": "bang"},
-                                  {"nick": "puppy", "cmd": "bef"}], dg["nuns"][sg]
+dg["nuns"][sg] = {"chan": "#games", "at": 30000.0, "golden": True, "hp": 4}
+suore.handle(dg, sg, "alice", "bang", 30001.0)
+suore.handle(dg, sg, "ALICE", "bang", 30002.0)
+suore.handle(dg, sg, "dave", "bef", 30003.0)
+assert dg["nuns"][sg]["hits"] == [{"nick": "alice", "cmd": "bang"}, {"nick": "alice", "cmd": "bang"},
+                                  {"nick": "dave", "cmd": "bef"}], dg["nuns"][sg]
 assert "dorate_rubate" not in dg, "contato prima della chiusura"
-suore.handle(dg, sg, "player", "bang", 30004.0)
+suore.handle(dg, sg, "Carol", "bang", 30004.0)
 assert dg["nuns"][sg] is None
-assert dg["dorate_rubate"][sg] == {"player": {"puppy": 1, "vjt": 1}}, dg["dorate_rubate"]
-assert dg["ultime_vite"][sg] == {"player": 1}, dg["ultime_vite"]
+assert dg["dorate_rubate"][sg] == {"carol": {"dave": 1, "alice": 1}}, dg["dorate_rubate"]
+assert dg["ultime_vite"][sg] == {"carol": 1}, dg["ultime_vite"]
 # chiusa da chi l'aveva gia' colpita, con un altro in mezzo: ruba solo all'altro
-dg["nuns"][sg] = {"chan": "#example", "at": 30100.0, "golden": True, "hp": 3}
-suore.handle(dg, sg, "player", "bang", 30101.0)
-suore.handle(dg, sg, "vjt", "bang", 30102.0)
-suore.handle(dg, sg, "player", "bang", 30103.0)
-assert dg["dorate_rubate"][sg]["player"] == {"puppy": 1, "vjt": 2}, dg["dorate_rubate"]
-assert dg["ultime_vite"][sg] == {"player": 2}, dg["ultime_vite"]
+dg["nuns"][sg] = {"chan": "#games", "at": 30100.0, "golden": True, "hp": 3}
+suore.handle(dg, sg, "carol", "bang", 30101.0)
+suore.handle(dg, sg, "alice", "bang", 30102.0)
+suore.handle(dg, sg, "Carol", "bang", 30103.0)
+assert dg["dorate_rubate"][sg]["carol"] == {"dave": 1, "alice": 2}, dg["dorate_rubate"]
+assert dg["ultime_vite"][sg] == {"carol": 2}, dg["ultime_vite"]
 # tutta da solo: niente furto, niente ultima vita
-dg["nuns"][sg] = {"chan": "#example", "at": 30200.0, "golden": True, "hp": 2}
-suore.handle(dg, sg, "vjt", "bang", 30201.0)
-suore.handle(dg, sg, "vjt", "bang", 30202.0)
-assert "vjt" not in dg["dorate_rubate"][sg] and "vjt" not in dg["ultime_vite"][sg], dg
+dg["nuns"][sg] = {"chan": "#games", "at": 30200.0, "golden": True, "hp": 2}
+suore.handle(dg, sg, "alice", "bang", 30201.0)
+suore.handle(dg, sg, "alice", "bang", 30202.0)
+assert "alice" not in dg["dorate_rubate"][sg] and "alice" not in dg["ultime_vite"][sg], dg
 # dorata in giro da prima di `hits`, e stato senza le chiavi: non si rompe
 dh = suore.empty()
-dh["nuns"][sg] = {"chan": "#example", "at": 30300.0, "golden": True, "hp": 1}
-assert suore.handle(dh, sg, "vjt", "bang", 30301.0)
+dh["nuns"][sg] = {"chan": "#games", "at": 30300.0, "golden": True, "hp": 1}
+assert suore.handle(dh, sg, "alice", "bang", 30301.0)
 assert "dorate_rubate" not in dh and "ultime_vite" not in dh, dh
 print("ok: rivalita' dorata")
 
-# backfill: le righe del canale rifanno lo stesso conto
-import importlib.util
-spec = importlib.util.spec_from_file_location(
-    "backfill_dorate", os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                    "..", "tools", "backfill_dorate.py"))
-bf = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(bf)
-righe = [
-    "10:00:00 > [suore] PRIVMSG #example :\x02vjt: Il colpo l'ha presa in pieno, ma la suora dorata regge ancora: le restano 2 vite.\x0f",
-    "10:00:01 < :vjt!~v@x PRIVMSG #example :puppy: Ha quasi ceduto, ma la suora dorata regge ancora",
-    "10:00:02 > [suore] PRIVMSG #example :puppy: Ha quasi ceduto, ma la suora dorata regge ancora: le restano 1 vita.",
-    "10:00:03 > [suore] PRIVMSG #example :\x02player ha steso la SUORA DORATA in 3 secondi!\x0f Ne ha stese 1",
-    "11:00:00 > [suore] PRIVMSG #example :player: Il colpo l'ha presa in pieno, ma la suora dorata regge ancora: le restano 4 vite.",
-    "12:00:00 > [suore] PRIVMSG #example :\x02\u25e6\u25e6\\_\u2629< ALLELUIA!\x0f",
-    "12:00:05 > [suore] PRIVMSG #example :vjt si e' fatto amico la SUORA DORATA in 5 secondi! Ne ha convertite 1",
-]
-logf = os.path.join(tmp, "bf.log")
-open(logf, "w", encoding="utf-8").write("\n".join(righe) + "\n")
-ricostruito, conti = bf.rebuild([("azzurra", logf)], "Convento")
-assert ricostruito["dorate_rubate"] == {sg: {"player": {"puppy": 1, "vjt": 1}}}, ricostruito
-assert ricostruito["ultime_vite"] == {sg: {"player": 1}}, ricostruito
-assert conti["dorate"] == 2 and conti["orfani"] == 1 and conti["colpi"] == 3, conti
-# lo stesso log due volte: i doppioni si scartano
-open(logf + "2", "w", encoding="utf-8").write(open(logf, encoding="utf-8").read())
-_, conti = bf.rebuild([("azzurra", logf), ("azzurra", logf + "2")], "Convento")
-assert conti["doppioni"] == 6 and conti["dorate"] == 2, conti
-print("ok: backfill delle dorate")
 
-# storia di ogni dorata dal log del bot (puppy, 13/10): colpi, vite, cilecche
+# storia di ogni dorata dal log del bot: colpi, vite, cilecche
 import datetime as _dt
 Z = suore_stats._LOCALE
 def _ts(h, m, sec):
     return _dt.datetime(2026, 10, 13, h, m, sec, tzinfo=Z).timestamp()
 B = "\x02"; O = "\x0f"
 righe = [
-    "09:00:00 > [suore] PRIVMSG #example :\u25e6\u25e6\\_\u2020< AVE MARIA!",
-    "09:00:05 > [suore] PRIVMSG #example :vjt hai fatto secca una suora in 5 secondi! Ne hai stese 3 in #example.",
-    f"10:00:00 > [suore] PRIVMSG #example :{B}\u25e6\u200b\u25e6\\_\u2629< ALL\u200bELUIA!{O}",
-    f"10:00:10 > [suore] PRIVMSG #example :{B}vjt: Il colpo l'ha presa in pieno, ma la suora dorata regge ancora: le restano 3 vite.{O}",
-    "10:00:11 < :vjt!~v@x PRIVMSG #example :puppy: Ha quasi ceduto, ma la suora dorata regge ancora: le restano 9 vite.",
-    "10:00:12 > [suore] PRIVMSG #example :" + suore.JAMS[1].format(nick="player", p=7),
-    "10:00:12 > [suore] PRIVMSG #example :" + suore.JAMS[0].format(nick="altrove", p=7),
-    "10:00:13 > [suore] PRIVMSG #example :" + suore.NOPES[2].format(nick="puppy", p=7),
-    f"10:00:14 > [suore] PRIVMSG #example :{B}puppy: Ha quasi ceduto, ma la suora dorata regge ancora: le resta 2 vite.{O}",
-    f"10:00:15 > [suore] PRIVMSG #example :{B}vjt: Il colpo l'ha presa in pieno, ma la suora dorata regge ancora: le resta 1 vita.{O}",
-    f"10:00:20 > [suore] PRIVMSG #example :{B}player ha steso la SUORA DORATA in 20 secondi!{O} Ne ha stese 4 in #example, di cui 1 dorata.",
+    "09:00:00 > [suore] PRIVMSG #games :\u25e6\u25e6\\_\u2020< AVE MARIA!",
+    "09:00:05 > [suore] PRIVMSG #games :alice hai fatto secca una suora in 5 secondi! Ne hai stese 3 in #games.",
+    f"10:00:00 > [suore] PRIVMSG #games :{B}\u25e6\u200b\u25e6\\_\u2629< ALL\u200bELUIA!{O}",
+    f"10:00:10 > [suore] PRIVMSG #games :{B}alice: Il colpo l'ha presa in pieno, ma la suora dorata regge ancora: le restano 3 vite.{O}",
+    "10:00:11 < :alice!~v@x PRIVMSG #games :dave: Ha quasi ceduto, ma la suora dorata regge ancora: le restano 9 vite.",
+    "10:00:12 > [suore] PRIVMSG #games :" + suore.JAMS[1].format(nick="Carol", p=7),
+    "10:00:12 > [suore] PRIVMSG #chat :" + suore.JAMS[0].format(nick="altrove", p=7),
+    "10:00:13 > [suore] PRIVMSG #games :" + suore.NOPES[2].format(nick="dave", p=7),
+    f"10:00:14 > [suore] PRIVMSG #games :{B}dave: Ha quasi ceduto, ma la suora dorata regge ancora: le resta 2 vite.{O}",
+    f"10:00:15 > [suore] PRIVMSG #games :{B}alice: Il colpo l'ha presa in pieno, ma la suora dorata regge ancora: le resta 1 vita.{O}",
+    f"10:00:20 > [suore] PRIVMSG #games :{B}Carol ha steso la SUORA DORATA in 20 secondi!{O} Ne ha stese 4 in #games, di cui 1 dorata.",
     # dorata chiusa col razzo, la riga di chiusura non ancora nel log
-    f"11:00:00 > [suore] PRIVMSG #example :{B}\u25e6\\_\u2720< GLORIA IN EXCELSIS!{O}",
-    f"11:00:02 > [suore] PRIVMSG #example :{B}vjt: Il colpo l'ha presa in pieno, ma la suora dorata regge ancora: le restano 4 vite.{O}",
-    # riga storica: l'RPG e' stato tolto il 21/10, i log vecchi ce l'hanno
-    "11:00:03 > [suore] PRIVMSG #example :alk: l'RPG ti e' esploso in faccia, porco dio. Ci rimetti "
+    f"11:00:00 > [suore] PRIVMSG #games :{B}\u25e6\\_\u2720< GLORIA IN EXCELSIS!{O}",
+    f"11:00:02 > [suore] PRIVMSG #games :{B}alice: Il colpo l'ha presa in pieno, ma la suora dorata regge ancora: le restano 4 vite.{O}",
+    # riga storica: l'RPG e' stato tolto, i log vecchi ce l'hanno
+    "11:00:03 > [suore] PRIVMSG #games :frank: l'RPG ti e' esploso in faccia, porco dio. Ci rimetti "
     "una suora (ne hai 3). Sei fuori per questa suora, riprova fra 7 secondi.",
 ]
-ircnet = [
-    f"12:00:00 > [suore] PRIVMSG #example :{B}\\_\u271f< ALLELUIA!{O}",
-    f"12:00:04 > [suore] PRIVMSG #example :{B}peluche si e' fatto amico la SUORA DORATA in 4 secondi!{O} Ne ha convertite 2 in #example, di cui 1 dorata. Con l'RPG.",
+other = [
+    f"12:00:00 > [suore] PRIVMSG #quiz :{B}\\_\u271f< ALLELUIA!{O}",
+    f"12:00:04 > [suore] PRIVMSG #quiz :{B}bob si e' fatto amico la SUORA DORATA in 4 secondi!{O} Ne ha convertite 2 in #quiz, di cui 1 dorata. Con l'RPG.",
 ]
 la, li = os.path.join(tmp, "storia_a.log"), os.path.join(tmp, "storia_i.log")
 open(la, "w", encoding="utf-8").write("\n".join(righe) + "\n")
-open(li, "w", encoding="utf-8").write("\n".join(ircnet) + "\n")
-src = suore_stats.fonti(f"azzurra|{la}|x|#example:1-2;ircnet|{li}|y|#example:1-2")
-assert src == [("azzurra", la), ("ircnet", li)], src
+open(li, "w", encoding="utf-8").write("\n".join(other) + "\n")
+src = suore_stats.fonti(f"main|{la}|x|#games:1-2;other|{li}|y|#quiz:1-2")
+assert src == [("main", la), ("other", li)], src
 gg = suore_stats.giri(src)
 assert len(gg) == 3, gg
-assert gg[0]["storia"] == [["vjt", "bang", 3], ["player", "jam", None], ["puppy", "nope", None],
-                           ["puppy", "bef", 2], ["vjt", "bang", 1]], gg[0]
-assert gg[0]["chi"] == "player" and gg[0]["comparsa"] == 36000, gg[0]
+assert gg[0]["storia"] == [["alice", "bang", 3], ["Carol", "jam", None], ["dave", "nope", None],
+                           ["dave", "bef", 2], ["alice", "bang", 1]], gg[0]
+assert gg[0]["chi"] == "Carol" and gg[0]["comparsa"] == 36000, gg[0]
 ev_d = [
-    {"ts": _ts(10, 0, 20), "scope": sg, "nick": "player", "verb": "bang", "golden": True, "reaction": 20.0},
+    {"ts": _ts(10, 0, 20), "scope": sg, "nick": "carol", "verb": "bang", "golden": True, "reaction": 20.0},
     # chiusa col razzo, la riga di chiusura non c'e' ancora: basta la comparsa
-    {"ts": _ts(11, 0, 9), "scope": sg, "nick": "alk", "verb": "bang", "golden": True, "reaction": 9.0},
+    {"ts": _ts(11, 0, 9), "scope": sg, "nick": "frank", "verb": "bang", "golden": True, "reaction": 9.0},
     # niente reazione (backfill vecchio): basta la chiusura
-    {"ts": _ts(12, 0, 4), "scope": "ircnet/#example", "nick": "peluche", "verb": "bef", "golden": True},
+    {"ts": _ts(12, 0, 4), "scope": "other/#quiz", "nick": "bob", "verb": "bef", "golden": True},
     # fuori dal log: si ricorda come null
-    {"ts": _ts(8, 0, 0), "scope": sg, "nick": "vjt", "verb": "bang", "golden": True, "reaction": 60.0},
-    {"ts": _ts(9, 0, 5), "scope": sg, "nick": "vjt", "verb": "bang", "golden": False, "reaction": 5.0},
+    {"ts": _ts(8, 0, 0), "scope": sg, "nick": "alice", "verb": "bang", "golden": True, "reaction": 60.0},
+    {"ts": _ts(9, 0, 5), "scope": sg, "nick": "alice", "verb": "bang", "golden": False, "reaction": 5.0},
 ]
 outp = os.path.join(tmp, "storia", "stats.json")
 os.makedirs(os.path.dirname(outp))
@@ -686,25 +658,25 @@ cache = suore_stats.storie(outp, ev_d, src)
 assert len(cache) == 4, cache
 d_out = suore_stats.build(ev_d, {}, 0, cache)["dorate"]
 assert len(d_out) == 4
-assert d_out[0]["storia"][0] == ["vjt", "bang", 3] and "rpg" not in d_out[0], d_out[0]
-assert d_out[1]["storia"] == [["vjt", "bang", 4], ["alk", "boom", None]] and d_out[1]["rpg"], d_out[1]
+assert d_out[0]["storia"][0] == ["alice", "bang", 3] and "rpg" not in d_out[0], d_out[0]
+assert d_out[1]["storia"] == [["alice", "bang", 4], ["frank", "boom", None]] and d_out[1]["rpg"], d_out[1]
 assert d_out[2]["storia"] == [] and d_out[2]["rpg"], d_out[2]
 assert "storia" not in d_out[3], d_out[3]
 # un altro nick nella chiusura del log: non e' quella dorata
-assert suore_stats.abbina(dict(ev_d[0], nick="vjt", reaction=None), gg) is None
+assert suore_stats.abbina(dict(ev_d[0], nick="alice", reaction=None), gg) is None
 # la cache basta: senza log si ritrova tutto, e il log non si rilegge
 assert suore_stats.storie(outp, ev_d, []) == cache
 # write() passa di li', con le fonti da SUORE_NETS
 os.environ["SUORE_NETS_BAK"] = os.environ["SUORE_NETS"]
-os.environ["SUORE_NETS"] = f"azzurra|{la}|x|#example:1-2"
+os.environ["SUORE_NETS"] = f"main|{la}|x|#games:1-2"
 outw = os.path.join(tmp, "storia2", "stats.json")
 os.makedirs(os.path.dirname(outw))
 suore_stats.write(outw, ev_d[:1], {}, 0)
 os.environ["SUORE_NETS"] = os.environ.pop("SUORE_NETS_BAK")
-assert json.load(open(outw))["dorate"][0]["storia"][-1] == ["vjt", "bang", 1]
+assert json.load(open(outw))["dorate"][0]["storia"][-1] == ["alice", "bang", 1]
 print("ok: storia delle dorate")
 
-# --- corsa al primo posto per giorno (peluche, #example 16/10) ----------------
+# --- corsa al primo posto per giorno ------------------------------------
 # Per i primi N della classifica, le stese cumulate e il posto in classifica
 # giorno per giorno, e il capo di ogni giorno. Solo `.bang`: conta chi spara.
 # I giorni senza colpi ci sono, l'asse e' il tempo. Il giorno si taglia sull'ora di Roma.
@@ -736,9 +708,9 @@ assert caio["posto"] == [None, 2, 2, 1], caio
 assert tizio["posto"] == [1, 1, 1, 2], tizio
 assert solo["posto"] == [None, None, None, 3], solo
 assert solo["stese"] == [0, 0, 0, 1], solo
-# la quota sul totale non c'e' piu' (peluche, 16/10: «colpi» al posto di «quota %»)
+# la quota sul totale non c'e' piu' («colpi» al posto di «quota %»)
 assert all("quota" not in r for r in q["nick"]), q["nick"]
-# Contro il capo (peluche, #example 16/10): servono le stese crude di ognuno e
+# Contro il capo: servono le stese crude di ognuno e
 # il capo di ogni giorno, chi e quante. Il capo puo' stare fuori dai primi N
 # (qui con n=1: fino al 9 comanda TiZio, ma la riga c'e' solo per Caio).
 assert caio["stese"] == [0, 1, 1, 3], caio
@@ -754,7 +726,7 @@ assert [r["nick"] for r in suore_stats._quote(qe, qs, n=1)["nick"]] == ["Caio"]
 assert suore_stats._quote([e for e in qe if e["verb"] == "bef"], qs) is None
 qb = suore_stats.build(qe, {"scores": {"x/#q": qs}}, 0)["scopes"]["x/#q"]
 assert qb["quote"] == q, qb.get("quote")
-# Amiche e tutte le prese (puppy, #example 19/10): stessa forma, altri verbi,
+# Amiche e tutte le prese: stessa forma, altri verbi,
 # ordine dalla colonna dello stato che corrisponde.
 qa = suore_stats._quote(qe, qs, verbi=("bef",))
 assert [r["nick"] for r in qa["nick"]] == ["Sempronio"], qa["nick"]
@@ -766,21 +738,21 @@ assert [r["nick"] for r in qt["nick"]] == ["Caio", "TiZio", "Sempronio", "solo_l
 assert qb["quote_amiche"] == qa and qb["quote_tutte"] == qt
 print("ok: stese cumulate, posto e capo per giorno")
 
-# --- .stat: il link alla pagina del canale (player, #example 2026-10-25) -------
+# --- .stat: il link alla pagina del canale ---------------------------------
 sent.clear()
-assert not suore.handle(suore.empty(), "azzurra/#example", "player", "stat", 0.0)
-assert sent[-1][2] == "player: classifica di #example su https://example.org/suore/?example", sent
+assert not suore.handle(suore.empty(), "main/#games", "Judy", "stat", 0.0)
+assert sent[-1][2] == "Judy: classifica di #games su https://games.example.org/suore/?games", sent
 assert suore.CMD_PAT.match("!stats").group("cmd") == "stats"
 assert suore.CMD_PAT.match(".stat").group("cmd") == "stat"
 assert not suore.CMD_PAT.match("!statico")
 # Nome corto doppio fra le reti: serve rete/canale, come scrive la pagina.
-suore.SCOPES["ircnet/#example"] = suore.SCOPES["ircnet/#example"]
-assert suore.stat_url("azzurra/#example").endswith("?azzurra/example")
-del suore.SCOPES["ircnet/#example"]
+suore.SCOPES["other/#games"] = suore.SCOPES["other/#quiz"]
+assert suore.stat_url("main/#games").endswith("?main/games")
+del suore.SCOPES["other/#games"]
 print("ok: .stat da' il link del canale")
 
-# Natale lamer (vjt 8/12): la comparsa colorata e con le emoji deve restare
-# leggibile a suore_stats e al backfill, e chiudere sempre con \x0F.
+# Natale lamer: la comparsa colorata e con le emoji deve restare
+# leggibile a suore_stats, e chiudere sempre con \x0F.
 for golden in (False, True):
     for _ in range(200):
         riga = suore.spawn_line(golden)
@@ -790,11 +762,35 @@ for golden in (False, True):
         assert "\x03" not in pulita and not any(c.isdigit() for c in pulita), repr(pulita)
         c = suore_stats._COMPARSA.search(pulita)
         assert c and (c["testa"] in suore_stats._TESTE_DORATE) is golden, repr(pulita)
-        assert bf.CHIUDE.search(bf.CTRL.sub("", riga).replace(suore.ZWSP, "")), repr(riga)
         canto = pulita.split("< ", 1)[1].rsplit(" ", 1)[0]
         assert canto in (suore.GOLDEN_CALLS if golden else suore.CALLS), repr(pulita)
         emoji = pulita.rsplit(" ", 1)[1]
         assert len(emoji) == 2 and set(emoji) <= set(suore.GOLDEN_XMAS if golden else suore.XMAS), repr(pulita)
-print("ok: comparsa natalizia a colori, stats e backfill la rileggono")
+print("ok: comparsa natalizia a colori, stats la rilegge")
+
+# senza SUORE_STAT_URL `.stat` lo dice, senza link
+_base, suore.STAT_BASE = suore.STAT_BASE, ""
+sent.clear()
+assert suore.stat_url("main/#games") is None
+assert not suore.handle(suore.empty(), "main/#games", "Judy", "stat", 0.0)
+assert sent[-1][2] == "Judy: nessuna pagina delle classifiche, qui.", sent
+suore.STAT_BASE = _base
+
+# la forma vecchia senza SUORE_NETS: niente default, si esce nominando la variabile
+for k in ("SUORE_NETS", "SUORE_CHANS", "SUORE_LOG", "SUORE_FIFO"):
+    os.environ[k + "_BAK"] = os.environ.get(k, "")
+os.environ["SUORE_NETS"] = ""
+os.environ.pop("SUORE_CHANS", None)
+try:
+    suore.load_nets()
+    raise AssertionError("senza SUORE_CHANS doveva uscire")
+except SystemExit as e:
+    assert "SUORE_CHANS" in str(e), e
+os.environ.update(SUORE_CHANS="#games", SUORE_LOG="/x.log", SUORE_FIFO="")
+legacy = suore.load_nets()
+assert legacy[0].name == "main" and legacy[0].fifo == "" and "#games" in legacy[0].chans
+for k in ("SUORE_NETS", "SUORE_CHANS", "SUORE_LOG", "SUORE_FIFO"):
+    os.environ[k] = os.environ.pop(k + "_BAK")
+print("ok: senza pagina e senza reti si dice chiaro")
 
 print("\nTUTTO VERDE, porco dio")

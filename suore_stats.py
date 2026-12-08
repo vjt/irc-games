@@ -55,7 +55,7 @@ BUCKET = 1800.0
 def _prossima(state, scope):
     """Quando esce la prossima suora di uno scope, a scarti di mezz'ora.
 
-    Ordine di vjt (#example 2026-09-10 19:17). Tre stati, e vanno tenuti
+    Tre stati, e vanno tenuti
     distinti perche' la pagina deve dire tre cose diverse:
 
       `in_giro`  c'e' una suora in canale adesso — `next_spawn` non esiste
@@ -81,12 +81,12 @@ def _prossima(state, scope):
 def _ultima(events, state, scope):
     """L'ultimo evento di uno scope: quando, chi, e se sparata o fatta amica.
 
-    «quando c'e' stata == quando e' stata sparata / fatta amica l'ultima.
-    insomma l'ultimo evento» (vjt, #example 19:17) ⇒ vale tanto il `.bang`
-    quanto il `.bef`, non i soli colpi.
+    «Quando c'e' stata» e' quando e' stata sparata o fatta amica l'ultima,
+    cioe' l'ultimo evento ⇒ vale tanto il `.bang` quanto il `.bef`, non i
+    soli colpi.
 
-    Il log e' la fonte buona perche' porta anche il verbo, ma parte dal 6
-    settembre: dove non copre si ripiega su `last_taken` dello stato, che il
+    Il log e' la fonte buona perche' porta anche il verbo, ma non copre la
+    preistoria: dove non copre si ripiega su `last_taken` dello stato, che il
     verbo non ce l'ha. Meglio un `verbo` nullo dichiarato che una data finta."""
     if events:
         ev = max(events, key=lambda e: e["ts"])
@@ -109,7 +109,7 @@ def _bello(scores, c):
 
 
 def _rivalita(soffiate, scores, n=5):
-    """Le coppie chi-ha-soffiato-a-chi piu' frequenti (puppy, #example 13/10),
+    """Le coppie chi-ha-soffiato-a-chi piu' frequenti,
     con la media dei secondi di scarto. Gli int del formato vecchio (contati
     senza soglia e senza tempi) non si sa cosa contino: si saltano."""
     coppie = [{"chi": _bello(scores, chi), "vittima": _bello(scores, vitt),
@@ -138,7 +138,7 @@ def _giorni(primo, ultimo):
 
 
 def _quote(events, scores, n=TOP_QUOTE, verbi=("bang",)):
-    """Corsa al primo posto, giorno per giorno (peluche, #example 16/10).
+    """Corsa al primo posto, giorno per giorno.
 
     Per ognuno dei primi `n`: stese sue fino a quel giorno, e il posto che aveva
     quel giorno contando tutti quelli del log (pari merito alla maniera del
@@ -148,14 +148,14 @@ def _quote(events, scores, n=TOP_QUOTE, verbi=("bang",)):
     capo: lui piatto in alto, gli altri sotto, e si vede se il distacco si
     chiude o si allarga.
 
-    E' una serie storica, quindi viene dal LOG e parte dal 6 settembre: chi ha
+    E' una serie storica, quindi viene dal LOG e parte dal suo inizio: chi ha
     tutto prima non ci compare, e l'ultimo punto puo' non coincidere con la
     classifica dello stato (la differenza e' gia' in `discrepanza`). L'ORDINE
     dei primi `n` invece e' quello dello stato, come la tabella; chi esiste
     solo nel log viene dopo, col casing dell'ultima volta che si e' visto.
-    `verbi` dice cosa si conta. Di suo solo i `.bang`, chi spara (peluche,
-    16/10); `("bef",)` le amiche e tutt'e due le prese, come contano gia'
-    nottambuli e soffiate (puppy, #example 19/10). Il campo resta `stese` in
+    `verbi` dice cosa si conta. Di suo solo i `.bang`, chi spara; `("bef",)`
+    le amiche e tutt'e due le prese, come contano gia' nottambuli e soffiate.
+    Il campo resta `stese` in
     ogni serie: la pagina lo legge uguale, le parole le mette lei. L'ordine
     dei primi `n` segue la colonna dello stato che corrisponde."""
     colpi = sorted((e for e in events if e["verb"] in verbi), key=lambda e: e["ts"])
@@ -204,10 +204,10 @@ def _scope_stats(events, scores, flops=None, soffiate=None):
     """Statistiche di uno scope. `events` gia' filtrati, `scores` dallo stato."""
     per_day = collections.defaultdict(lambda: {"bang": 0, "bef": 0})
     per_hour = [0] * 24
-    # Heatmap giorno della settimana x ora (puppy, #example 13/10): righe
+    # Heatmap giorno della settimana x ora: righe
     # lunedi'..domenica, ora di Roma.
     per_dow_hour = [[0] * 24 for _ in range(7)]
-    # ...e chi c'era (puppy, 13/10: «cosi' si capisce chi e' nottambul*»).
+    # ...e chi c'era: cosi' si capisce chi e' nottambul*.
     chi_dow_hour = [[collections.Counter() for _ in range(24)] for _ in range(7)]
     notte = collections.Counter()
     per_nick_time = collections.defaultdict(list)
@@ -252,7 +252,7 @@ def _scope_stats(events, scores, flops=None, soffiate=None):
             # Di quelle, quante convertite: la pagina mette la stella sulla
             # classifica giusta invece di darle tutte ai killer.
             "golden_friends": row.get("golden_friends", 0),
-            # Cilecca in percentuale (puppy, #example 13/10): fucile inceppato
+            # Cilecca in percentuale: fucile inceppato
             # e suora che tira dritto, sui tentativi = a segno + a vuoto.
             "cilecca_pct": _pct(
                 sum(((flops or {}).get(canon) or {}).values()),
@@ -263,9 +263,9 @@ def _scope_stats(events, scores, flops=None, soffiate=None):
             # dice come si gioca davvero, la media dice quanto si e' distratti.
             "media": round(sum(tempi) / len(tempi), 2) if tempi else None,
             "mediana": round(_mediana(tempi), 2) if tempi else None,
-            # Chi fa solo `.bef` (puppy, 52 amiche e zero stese) restava con la
-            # colonna vuota: il record si ripiega sui suoi tempi d'amicizia
-            # (puppy, #example 13/10). Chi ha almeno una stesa resta sui colpi.
+            # Chi fa solo `.bef` (decine di amiche e zero stese) restava con la
+            # colonna vuota: il record si ripiega sui suoi tempi d'amicizia.
+            # Chi ha almeno una stesa resta sui colpi.
             "record": round(min(colpi or tempi), 2) if tempi else None,
             "eventi": len(tempi),
         })
@@ -274,7 +274,7 @@ def _scope_stats(events, scores, flops=None, soffiate=None):
     kills_stato = sum(r["kills"] for r in tabella)
     bang_log = sum(1 for e in events if e["verb"] == "bang")
     # Le stese perse per un RPG esploso stanno nel log ma non piu' nello stato:
-    # non sono discrepanza, sono conto. L'RPG e' stato tolto il 21/10 (vjt),
+    # non sono discrepanza, sono conto. L'RPG e' stato tolto,
     # ma `rpg_lost` resta negli stati vecchi e la storia deve tornare.
     perse_rpg = sum(r.get("rpg_lost", 0) for r in scores.values()
                     if isinstance(r, dict))
@@ -299,7 +299,7 @@ def _scope_stats(events, scores, flops=None, soffiate=None):
         "nottambuli": [[_bello(scores, n), k] for n, k in notte.most_common(3)],
         "rivalita": _rivalita(soffiate, scores),
         "quote": _quote(events, scores),
-        # Le stesse serie per le amiche e per tutte le prese (puppy, 19/10):
+        # Le stesse serie per le amiche e per tutte le prese:
         # la pagina le mette dietro un selettore, di suo restano le stese.
         "quote_amiche": _quote(events, scores, verbi=("bef",)),
         "quote_tutte": _quote(events, scores, verbi=("bang", "bef")),
@@ -311,7 +311,7 @@ def _scope_stats(events, scores, flops=None, soffiate=None):
 
 # --- storia delle dorate, dal log del bot ------------------------------------
 #
-# Ogni stella della bacheca racconta la sua dorata (puppy, #example 13/10): chi
+# Ogni stella della bacheca racconta la sua dorata: chi
 # l'ha colpita, quante vite le restavano dopo ogni colpo, chi ha fatto cilecca
 # e chi l'ha chiusa. Il log eventi tiene solo la chiusura; il resto sta nelle
 # righe che il gioco ha detto in canale, nel `bot.log` di ogni rete. Le regex
@@ -344,7 +344,7 @@ _TOLLERANZA = 3
 
 try:
     from zoneinfo import ZoneInfo
-    _LOCALE = ZoneInfo("Europe/Rome")   # il log del jail e' in ora locale, CET o CEST
+    _LOCALE = ZoneInfo("Europe/Rome")   # il bot.log e' in ora locale, CET o CEST
 except Exception:                       # pragma: no cover — tzdata mancante
     _LOCALE = ROME
 
@@ -521,7 +521,7 @@ def build(events, state, generated, storie_=None):
         "giorni_coperti": len(giorni),
         "eventi_totali": len(events),
         "scopes": per_scope,
-        # Una riga per dorata, per la bacheca (puppy, 13/10): chi, dove, quando.
+        # Una riga per dorata, per la bacheca: chi, dove, quando.
         # Con la `storia` quando il log la copre: vedi `storie()`.
         "dorate": [_dorata(e, storie_) for e in events if e.get("golden")],
     }
@@ -545,7 +545,7 @@ def _lbl(v):
 
 def metrics(out):
     """Il JSON di `build()` in formato testo Prometheus, per /suore/metrics
-    (vjt e puppy, #example 13/10). Un file statico servito da nginx: niente
+    Un file statico servito dal web server: niente
     porta nuova, si aggiorna quando si aggiorna il JSON."""
     righe = []
     for nome, chiave, tipo, aiuto in _PER_NICK:

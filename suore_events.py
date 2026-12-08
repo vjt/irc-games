@@ -10,7 +10,7 @@ Due mestieri, tenuti insieme perche' devono per forza parlare la stessa lingua:
 
   * `parse()` — il verso opposto: da una riga annunciata in canale torna
     all'evento. Serve al backfill, che ricostruisce lo storico dai messaggi
-    archiviati dal DB di grappa (li' i timestamp ci sono davvero, mentre nel
+    archiviati da un client IRC con lo storico (li' i timestamp ci sono davvero, mentre nel
     `bot.log` c'e' solo `HH:MM:SS`).
 
 Le regex di `parse()` sono la fotografia dei messaggi che `suore.py` emette

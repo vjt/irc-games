@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """suore — caccia alle suore, il DuckHunt di rex con un'altra fauna.
 
-Ordine di vjt (#example 2026-09-06 02:06): «prendi dal log di #example su efnet il
-comportamento del bot "rex" e ricostruisci il gioco delle papere con le stesse
-semantiche. fai un nuovo sidecar e però accetti anche !bang e !bef oltre a
-.bang e .bef. i messaggi in italiano, abilitalo solo su #example». Emendamento
-alle 02:10, su proposta di peluche: «SI SI LA SUORA» / «SI SI SUORE».
+Il gioco delle papere del bot "rex" (EFnet), ricostruito dal suo log con le
+stesse semantiche, in italiano e con le suore al posto delle papere. Accetta
+`!bang` e `!bef` oltre a `.bang` e `.bef`.
 
 La spec completa, con le righe di rex verbatim da cui è misurata ogni
 semantica, sta in docs/suore_spec.md. Qui il riassunto operativo:
@@ -14,10 +12,9 @@ semantica, sta in docs/suore_spec.md. Qui il riassunto operativo:
     variabili e spazi a larghezza zero piazzati a caso dentro. Gli U+200B non
     sono decorazione: rompono il copia-incolla, che è il modo in cui un umano
     baro rimanderebbe la riga per fingere di aver visto la suora.
-  * La suora NON scappa. È la differenza fra rex e il DuckHunt di Rizon che
-    vjt ha tenuto a segnalare (#example 01:56): «rex aspetta», e il tempo
-    annunciato è tutto il tempo passato dalla comparsa (misurate uccisioni a
-    923 secondi).
+  * La suora NON scappa. È la differenza fra rex e il DuckHunt di Rizon: rex
+    aspetta, e il tempo annunciato è tutto il tempo passato dalla comparsa
+    (misurate uccisioni a 923 secondi).
   * `.bang` / `!bang` spara, `.bef` / `!bef` fa amicizia. Il primo che arriva
     si prende la suora; chi arriva dopo trova il canale vuoto.
   * Sparare o fare amicizia può fallire: fucile inceppato, suora schizzinosa.
@@ -32,8 +29,7 @@ FIFO del bot. `bot.py` NON viene toccato.
 
 Nello stato finisce SOLO il nick. Mai host, mai ident, mai IP.
 
-MULTI-RETE E MULTI-CANALE (refactor, ordine di vjt #example 2026-09-09 23:34:
-«rendilo multi rete e multi canale»). Un solo processo copre N reti × N canali:
+MULTI-RETE E MULTI-CANALE. Un solo processo copre N reti × N canali:
 
   * ogni RETE è una coppia log+FIFO, cioè un `bot.py` diverso. Il daemon tiene
     un `tail -F` per rete e risponde sulla FIFO da cui è arrivato il colpo —
@@ -44,7 +40,7 @@ MULTI-RETE E MULTI-CANALE (refactor, ordine di vjt #example 2026-09-09 23:34:
     comparsa e prendevano solo `.bang` a vuoto. Il workaround era un processo
     per canale (tre unit systemd per tre canali);
   * la chiave di tutto — punteggi, suora, timer, penalità — è lo SCOPE
-    `rete/canale`. Due `#example` su due reti sono due partite fra due gruppi di
+    `rete/canale`. Due `#games` su due reti sono due partite fra due gruppi di
     persone diversi, e i punteggi non si mescolano.
 
 CLI:
@@ -59,19 +55,27 @@ Env:
                 Il `min-max` è in minuti e vale per quel canale; se manca valgono
                 SUORE_MIN_MIN/SUORE_MAX_MIN. FIFO vuota = muto (prova a secco).
                 Esempio:
-                  azzurra|/opt/x/bot.log|/opt/x/bot.send|#example:90-240,#example:60-180;
-                  ircnet|/opt/x/bot.ircnet.log|/opt/x/bot.ircnet.send|#example
-  SUORE_NET     nome della rete nella forma vecchia (default 'azzurra'). È anche
+                  neta|/path/a/bot.log|/path/a/bot.send|#games:90-240,#chat:60-180;
+                  netb|/path/b/bot.log|/path/b/bot.send|#quiz
+  SUORE_NET     nome della rete nella forma vecchia (default 'main'). È anche
                 la rete a cui load() attribuisce uno stato in formato vecchio
   SUORE_CHANS   forma vecchia: canali di quella rete, separati da virgola
-  SUORE_LOG     forma vecchia: bot.log da seguire (default bot.log, cioè Azzurra)
+  SUORE_LOG     forma vecchia: bot.log da seguire
   SUORE_FIFO    forma vecchia: FIFO del bot ('' = muto)
+                Senza SUORE_NETS, SUORE_CHANS, SUORE_LOG e SUORE_FIFO sono
+                obbligatorie.
+  SUORE_HOME    dove sta lo stato (default: la directory del file)
   SUORE_STATE   path dello stato json
   SUORE_EVENTS  path del log eventi NDJSON append-only ('' = non scriverlo)
   SUORE_MIN_MIN minuti minimi fra due comparse (default 45)
   SUORE_MAX_MIN minuti massimi fra due comparse (default 180)
   SUORE_JAM     probabilità di inceppamento del fucile (default 0.15)
   SUORE_NOPE    probabilità di rifiuto della suora (default 0.30)
+  SUORE_GOLDEN  probabilità di una suora dorata (default 0.08)
+  SUORE_STATS   path del JSON per la pagina ('' = non scriverlo)
+  SUORE_BANS    path del file dei ban (default suore_bans.json accanto allo stato)
+  SUORE_STAT_URL  la pagina delle classifiche, per `.stats` (vuota: `.stats`
+                lo dice e basta)
 """
 import json, os, random, re, select, subprocess, sys, time
 from pathlib import Path
@@ -79,17 +83,15 @@ from pathlib import Path
 import suore_events
 import suore_stats
 
-# La casa del gioco: dove stanno stato e default. Era hardcoded sul checkout del
-# bot su questo Pi; ora il codice vive in un repo suo (irc-games) e gira in una
-# jail su host, quindi il default è la directory del file e SUORE_HOME la sposta.
+# La casa del gioco: dove stanno stato e default. Il default è la directory del
+# file, SUORE_HOME la sposta quando codice e dati vivono in posti diversi.
 REPO = Path(os.environ.get("SUORE_HOME", os.path.dirname(os.path.abspath(__file__))))
 
 STATE = Path(os.environ.get("SUORE_STATE", str(REPO / "suore_state.json")))
 
 # Log eventi: una riga NDJSON per ogni comparsa risolta, accanto allo stato.
-# Serve a non precludersi le statistiche a fette di tempo (richiesta di peluche,
-# #example 2026-09-10, via di vjt: «ok ad avere un altro state file per i
-# timestamp se serve»): i contatori aggregati sono una porta a senso unico, una
+# Serve a non precludersi le statistiche a fette di tempo: i contatori
+# aggregati sono una porta a senso unico, una
 # volta che il colpo finisce dentro `kills` l'anno, il canale e il tempo di
 # reazione non si riprendono piu'.
 #
@@ -100,9 +102,8 @@ _events_default = str(Path(STATE).with_name("suore_events.ndjson"))
 _events_env = os.environ.get("SUORE_EVENTS", _events_default)
 EVENTS = _events_env or None
 
-# Statistiche derivate, per la pagina web (ordine di vjt, #example 2026-09-10:
-# «Convento dovrebbe tenere aggiornati i dati, che vengon poi pubblicati sul
-# json consumato dalla webpage»). Riscritto per intero a ogni comparsa risolta:
+# Statistiche derivate, per la pagina web: il gioco tiene aggiornato il JSON
+# che la pagina consuma. Riscritto per intero a ogni comparsa risolta:
 # a un colpo ogni tanti minuti e poche migliaia di righe di storico costa meno
 # di quanto costerebbe tenere aggiornati dei contatori incrementali e poi
 # scoprire che sono andati a puttane. '' lo spegne.
@@ -139,12 +140,15 @@ class Net:
         return f"<Net {self.name} {sorted(self.chans)}>"
 
 
-STAT_BASE = "https://example.org/suore/"
+STAT_BASE = os.environ.get("SUORE_STAT_URL", "").strip()
 
 
 def stat_url(scope):
-    """Il link che la pagina stessa scrive (query() in web/suore/index.html):
-    il canale nudo senza #, `rete/canale` solo se il nome corto e' doppio."""
+    """Il link che la pagina stessa scrive (la sua query()): il canale nudo
+    senza #, `rete/canale` solo se il nome corto e' doppio. None senza
+    SUORE_STAT_URL."""
+    if not STAT_BASE:
+        return None
     corto = lambda k: k.split("/", 1)[1].lstrip("#").lower()
     doppio = sum(corto(k) == corto(scope) for k in SCOPES) > 1
     return STAT_BASE + "?" + (scope.replace("#", "").lower() if doppio
@@ -161,20 +165,30 @@ def _parse_chan(spec):
     return chan, (float(lo) * 60, float(hi) * 60)
 
 
+def _required(name):
+    """Una variabile della forma vecchia: senza SUORE_NETS non c'e' un default
+    che non sia un'ipotesi sul deployment. Vuota vale (la FIFO '' e' il muto)."""
+    value = os.environ.get(name)
+    if value is None:
+        sys.exit(f"{name} is required when SUORE_NETS is not set")
+    return value.strip()
+
+
 def load_nets():
     """SUORE_NETS se c'è, altrimenti la forma vecchia a rete singola.
 
-    La retrocompatibilità non è cortesia: le tre unit che girano adesso
-    (#example, #example, #example) sono scritte nella forma vecchia e devono
-    continuare a partire mentre il deployment nuovo viene provato."""
+    La retrocompatibilità non è cortesia: le unit scritte nella forma vecchia
+    devono continuare a partire mentre si passa alla nuova."""
     raw = os.environ.get("SUORE_NETS", "").strip()
     if not raw:
-        chans = dict(_parse_chan(c) for c in
-                     os.environ.get("SUORE_CHANS", "#example").split(",") if c.strip())
-        return [Net(os.environ.get("SUORE_NET", "azzurra"),
-                    os.environ.get("SUORE_LOG", str(REPO / "bot.log")),
-                    os.environ.get("SUORE_FIFO", str(REPO / "bot.send")),
-                    chans)]
+        chans = dict(_parse_chan(c) for c in _required("SUORE_CHANS").split(",") if c.strip())
+        if not chans:
+            sys.exit("SUORE_CHANS is required when SUORE_NETS is not set")
+        log = _required("SUORE_LOG")
+        if not log:
+            sys.exit("SUORE_LOG is required when SUORE_NETS is not set")
+        return [Net(os.environ.get("SUORE_NET", "").strip() or "main",
+                    log, _required("SUORE_FIFO"), chans)]
     nets = []
     for record in raw.split(";"):
         record = record.strip()
@@ -194,11 +208,11 @@ def load_nets():
 
 NETS = load_nets()
 # Scope -> (Net, canale). È l'indice su cui gira tutto il resto: il gioco
-# ragiona per scope e non per canale, così due `#example` su due reti restano
+# ragiona per scope e non per canale, così due `#games` su due reti restano
 # due partite distinte.
 SCOPES = {net.scope(chan): (net, chan) for net in NETS for chan in net.chans}
 # Il nome della rete a cui attribuire uno stato salvato nel formato vecchio,
-# che i canali li teneva nudi (`#example`) perché di rete ce n'era una sola.
+# che i canali li teneva nudi (`#games`) perché di rete ce n'era una sola.
 LEGACY_NET = os.environ.get("SUORE_NET", NETS[0].name)
 
 # Penalità dopo un fallimento, in secondi. Il numero è di rex e compare nel
@@ -207,9 +221,9 @@ PENALTY = 7
 
 # Ban dal gioco: `nick canonico -> epoch di scadenza`, `null` = per sempre.
 # E' una decisione, non un contatore, quindi non sta nello stato; e non sta
-# nemmeno qui, perche' il repo e' pubblico e chi e' bannato non e' affare di
-# GitHub (ordine di vjt, 2026-11-04). Vive in un file di config non committato
-# accanto allo stato, riletto a ogni colpo: si edita senza riavviare.
+# nemmeno qui, perche' il repo e' pubblico e chi e' bannato non e' affare suo.
+# Vive in un file di config non committato accanto allo stato, riletto a ogni
+# colpo: si edita senza riavviare.
 #
 # Il ban e' sul NICK, non sulla persona: `canon()` non unisce `nick` e `nick_`,
 # quindi ogni variante va scritta a parte.
@@ -227,15 +241,14 @@ ZWSP = "​"
 
 # Le teste, come rex le varia a ogni comparsa. La croce è la suora.
 HEADS = ["†", "✝", "☨", "†", "✞"]
-# Rinnovate il 2026-12-07 (vjt, #example): per rompere gli highlight di chi le aspettava, e perché a
+# Rinnovate a dicembre: per rompere gli highlight di chi le aspettava, e perché a
 # dicembre servono le suore di Natale.
 CALLS = ["TU SCENDI DALLE STELLE!", "astro del ciel!", "ADESTE FIDELES!", "E' NATO IL BAMBINELLO!",
          "VENITE ADOREMUS!", "PACE IN TERRA!", "OSANNA!", "DOMINUS VOBISCUM!", "E CON IL TUO SPIRITO!",
          "BUON NATALE, FRATELLI!"]
 
 # La suora dorata. NON è di rex: nel log di #example non compare mai, e la spec
-# lo dice. È un'aggiunta chiesta da peluche e approvata da vjt (#example
-# 2026-09-06 02:21-02:22, «ma si dai»). Regge più di un colpo: ogni tentativo
+# lo dice. È un'aggiunta. Regge più di un colpo: ogni tentativo
 # riuscito le toglie una vita, e solo l'ultimo la conta come presa. Vale sia
 # per il fucile che per l'amicizia — altrimenti `.bef` sarebbe la scorciatoia
 # che azzera il senso di averla messa.
@@ -245,8 +258,8 @@ GOLDEN_HEADS = ["☩", "✠", "✟"]
 GOLDEN_CALLS = ["AVE MARIA GRATIA PLENA!", "ALLELUIA!", "GLORIA IN EXCELSIS!"]
 
 # La coda di fondo. In rex erano `・゜゜・。。・゜ ゜`, cioè l'acqua dello stagno
-# sotto le papere: sotto una suora non ha senso, segnalato da peluche (#example
-# 2026-09-06 14:10). Al suo posto i grani del rosario che le pendono davanti.
+# sotto le papere: sotto una suora non ha senso. Al suo posto i grani del
+# rosario che le pendono davanti.
 TRAIL = "◦◦•◦◦•◦◦"
 
 
@@ -264,13 +277,10 @@ def sprinkle(s, n=3):
     return "".join(out)
 
 
-# Natale col colore lamer (vjt, #example 2026-12-08: «dotiamo le suore di
-# emoji natalizi suvvia; e anche di un po' di colore lamer»). Rovescia il
-# «togliamo il colore» del 6/9: allora #example aveva +c e la riga colorata
-# cadeva, misurato il 2026-12-08 14:21 nessuno dei canali delle suore ha +c
-# (#example +tnrCl, #example e #example +tnr, #example +tnrC, #example +tnl).
-# Se un canale rimette +c le comparse lì spariscono: va tolto il colore, non
-# aggiunta una toppa.
+# Natale col colore lamer: emoji natalizi e un po' di colore. Prima il colore
+# era stato tolto perche' un canale aveva +c e la riga colorata cadeva; quando
+# e' tornato, nessuno dei canali delle suore aveva +c. Se un canale rimette +c
+# le comparse lì spariscono: va tolto il colore, non aggiunta una toppa.
 LIGHTS = (4, 9, 8, 12, 13, 7)   # le lucine sul rosario, una a caso per grano
 CALL_COLORS = (4, 9)            # rosso e verde alternati, l'albero
 GOLDEN_COLORS = (8, 7)          # giallo e arancio, l'oro
@@ -315,8 +325,8 @@ def spawn_line(golden=False):
 
 
 # NON ancorata a inizio riga: in bot.log ogni riga porta davanti l'orario e il
-# marcatore di direzione (`02:15:43 < :vjt!...`). Un `^:` qui non matcherebbe
-# mai — costato una comparsa sprecata su #example alla prima prova.
+# marcatore di direzione (`02:15:43 < :nick!...`). Un `^:` qui non matcherebbe
+# mai — costato una comparsa sprecata alla prima prova.
 PRIVMSG_PAT = re.compile(
     r':(?P<nick>[^!\s]+)!\S+\s+'
     r'PRIVMSG\s+(?P<chan>#\S+)\s+:(?P<text>.*?)$',
@@ -327,23 +337,21 @@ PRIVMSG_PAT = re.compile(
 #
 # L'eccezione è `classifica`, che il canale condivide con l'impiccato: due
 # sidecar rispondevano allo stesso `!classifica` e sembrava una classifica
-# mischiata (morph, #example 20:16). Schema deciso da vjt: nudo rispondono
+# mischiata. Lo schema: nudo rispondono
 # tutti, con l'argomento risponde solo il gioco nominato. Nessun sidecar sa
 # degli altri, quindi ognuno riconosce solo il PROPRIO nome e tace sugli
 # altri — coordinamento zero, che è l'unica cosa che regge a processi separati.
-# La coda dopo il comando si ignora, non fa cadere la riga (ordine di vjt in DM
-# 2026-09-09 16:59: «va bene accettare .bang qualsiasi cose»). L'ancora a fine
-# riga di prima faceva sparire in silenzio ogni `.bang suora di merda`: misurato
-# su peluche (#example 12:07:22 con la coda, nessuna risposta; 12:07:27 nudo,
-# risposta), e spiega anche i `!bef` di player e player finiti nel vuoto il 2/9.
+# La coda dopo il comando si ignora, non fa cadere la riga: `.bang` seguito da
+# qualsiasi cosa vale. L'ancora a fine riga di prima faceva sparire in silenzio
+# ogni `.bang suora di merda` (misurato: con la coda nessuna risposta, nudo la
+# risposta), e spiegava anche dei `!bef` finiti nel vuoto.
 # Il separatore resta obbligatorio: `.bangalore` non e' `.bang`.
-# `chiesato` e' un alias di `chiestato`, non un comando nuovo: player ha chiesto
-# di cambiare il nome (#example 2026-09-11 23:25) e vjt ha deciso «mettiamo
-# alias» (23:30) — il vecchio continua a rispondere, chi l'ha nelle dita non
+# `chiesato` e' un alias di `chiestato`, non un comando nuovo: il nome e'
+# cambiato, ma il vecchio continua a rispondere, chi l'ha nelle dita non
 # resta a bocca asciutta. L'alias piu' lungo va PRIMA nell'alternanza: `re` non
 # e' greedy fra i rami, e con `chiesato|chiestato` un `.chiestato` matcherebbe
 # `chiesato` fermandosi alla `t`, che poi il separatore obbligatorio scarta.
-# `pew` e `pewpew` sono alias di `bang` (vjt, #example 2026-09-17 11:10): stesso
+# `pew` e `pewpew` sono alias di `bang`: stesso
 # comando, normalizzato in ALIAS prima di arrivare a handle(), cosi' il resto
 # del file continua a vedere solo `bang` e non c'e' un secondo ramo da tenere
 # allineato. `pewpew` sta prima di `pew` nell'alternanza solo per leggibilita':
@@ -366,8 +374,7 @@ def empty():
     #   next_spawn  quando esce la prossima, per scope
     #   penalty     i 7 secondi dopo un fallimento, per scope e per nick
     #   last_taken  chi ha preso l'ultima e quando. Serve solo a dire di quanto
-    #               sei arrivato tardi (RFE di player, #example 9/9 02:17, via di
-    #               vjt in DM alle 16:59) — non è punteggio, perderlo non rompe.
+    #               sei arrivato tardi — non è punteggio, perderlo non rompe.
     return {"scores": {}, "nuns": {}, "next_spawn": {}, "penalty": {},
             "last_taken": {}}
 
@@ -410,7 +417,7 @@ def load():
     except (OSError, ValueError):
         return empty()
     data = migrate(data)
-    # L'RPG non c'e' piu' (vjt, #example 2026-10-21 16:07): le sue chiavi
+    # L'RPG non c'e' piu': le sue chiavi
     # escono dallo stato al primo salvataggio. `rpg_lost` nei punteggi resta,
     # lo legge suore_stats per far quadrare la storia.
     data.pop("rpg", None)
@@ -436,7 +443,7 @@ def score_for(data, scope, nick):
 
 
 # Il podio si vede anche nel messaggio del singolo colpo, non solo su
-# `.classifica` (ordine di vjt, #example 2026-09-10 13:13).
+# `.classifica`.
 MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
 
 
@@ -529,23 +536,18 @@ SUBSECOND_WINDOW = 5.0   # sotto questa soglia il tempo esce con un decimo
 
 
 def human_time(secs):
-    """Il tempo di presa in forma leggibile. Ordine di peluche (#example
-    2026-09-07 13:17-13:18), via di vjt («toca toca» / «fallo el mejor»):
-    «i secondi non sono leggibili sopra i 60, e i millisecondi sono inutili».
+    """Il tempo di presa in forma leggibile: i secondi non sono leggibili
+    sopra i 60, e i millisecondi sono inutili.
 
     I millesimi erano il canone di rex (`you shot a duck in 4.417 seconds!`) e
-    il tiebreak fra due che sparano subito, ma «i millisecondi sono inutili»
-    non aveva eccezioni: peluche l'ha ribadito su #example il 2026-09-07 21:59
-    («togli i millisecondi sotto al minuto», implicito nell'ordine di prima).
-    Quindi via ovunque: interi sotto il minuto, h/m/s sopra.
+    il tiebreak fra due che sparano subito, ma sono inutili anche sotto il
+    minuto. Quindi via ovunque: interi sotto il minuto, h/m/s sopra.
 
-    Ore e minuti a zero spariscono, come chiesto: mai un `0h` davanti.
+    Ore e minuti a zero spariscono: mai un `0h` davanti.
 
-    Un decimo torna sotto i 5 secondi, e solo li': peluche (#example 2026-09-17
-    00:53) si e' lamentato del suo stesso ordine perche' un colpo mancato per
-    0.4s stampava «0 secondi», via di vjt alle 00:56 («si metti i decimi di
-    secondo»). Sopra la soglia resta tutto intero: i millesimi restano morti,
-    qui si sta solo distinguendo lo zero dal quasi-zero."""
+    Un decimo torna sotto i 5 secondi, e solo li': un colpo mancato per 0.4s
+    stampava «0 secondi». Sopra la soglia resta tutto intero: i millesimi
+    restano morti, qui si sta solo distinguendo lo zero dal quasi-zero."""
     if secs < SUBSECOND_WINDOW:
         return f"{secs:.1f} secondi"
     if round(secs) < 60:         # sull'intero: 59.6 e' gia' un minuto
@@ -564,8 +566,7 @@ BUCKET = 1800.0   # mezz'ora, la grana con cui si dice "la prossima quando"
 def next_window(data, scope):
     """La finestra di mezz'ora in cui cade la prossima comparsa di UNO scope.
 
-    Ordine di vjt (#example 2026-09-10 19:17): «piu o meno a scarti di mezz'ora
-    quando arriva la prossima». Il «piu o meno» non e' pigrizia mia: in
+    Piu' o meno, a scarti di mezz'ora. Il «piu' o meno» non e' pigrizia: in
     `next_spawn` c'e' il secondo esatto, e pubblicarlo nudo vuol dire regalare
     il cronometro a chi scripta — che e' esattamente la gente che l'honeypot
     esiste per beccare. Mezz'ora dice quando conviene stare in canale senza
@@ -594,9 +595,8 @@ MEZZORE = {1: "mezz'ora", 2: "un'ora", 3: "un'ora e mezza", 4: "due ore",
 def fra_quanto(da, now):
     """«tra due ore» oppure «entro mezz'ora», mai un orario.
 
-    Forma dettata da vjt (#example 2026-09-10 19:19: «devi mettere "la prossima
-    tra due ore" oppure "la prossima entro mezz'ora" ... quello intendo con "a
-    scarti di mezz'ora"»), dopo che gliel'avevo messa come orologio.
+    «la prossima tra due ore» oppure «la prossima entro mezz'ora»: a scarti
+    di mezz'ora, non come orologio.
 
     Il conto parte da `da`, cioe' dall'inizio della finestra pubblicata, non
     dal secondo esatto della comparsa: il canale e la pagina hanno in mano lo
@@ -621,10 +621,9 @@ def quanto_fa(gap):
     """«due ore fa», «meno di mezz'ora fa»: l'ultima suora alla grana della
     prossima.
 
-    Ordine di vjt (#example 2026-10-29 21:05): «leva quel counter cosi'
-    preciso e sostituiscilo con quello fuzzy» — `.suore` diceva «Ultima suora
-    2h 08m 38s fa» accanto a «La prossima tra mezz'ora». Stessa mezz'ora di
-    `fra_quanto`, all'indietro."""
+    Il conto preciso (`.suore` diceva «Ultima suora 2h 08m 38s fa» accanto a
+    «La prossima tra mezz'ora») stonava accanto a quello sfumato. Stessa
+    mezz'ora di `fra_quanto`, all'indietro."""
     n = int(round(gap / BUCKET))
     if n <= 0:
         return "meno di mezz'ora fa"
@@ -634,10 +633,10 @@ def quanto_fa(gap):
 def next_tail(data, scope, now):
     """La coda « La prossima tra X.» da appendere a una riga gia' scritta.
 
-    Ordine di vjt (#example 2026-09-10 20:40): «facciamo che la previsione della
-    prossima suora appare anche nella risposta al !bang e al !bef. stessa
-    granularita'» — la stessa mezz'ora di `.suore` e della pagina, e lo stesso
-    numero: passa da `next_window` + `fra_quanto` come tutto il resto.
+    La previsione della prossima suora appare anche nella risposta al !bang e
+    al !bef, con la stessa granularita': la stessa mezz'ora di `.suore` e della
+    pagina, e lo stesso numero: passa da `next_window` + `fra_quanto` come
+    tutto il resto.
 
     Torna la stringa vuota quando la finestra non c'e', ed e' cio' che la rende
     innestabile ovunque: con una suora ancora in giro (dorata che regge, fucile
@@ -650,13 +649,13 @@ def next_tail(data, scope, now):
 def when_line(data, scope, now, nick=None):
     """La coda di `.suore`: quand'e' stata l'ultima e quando esce la prossima.
 
-    «quando c'e' stata == quando e' stata sparata / fatta amica l'ultima.
-    insomma l'ultimo evento» (vjt, #example 19:17) ⇒ si legge `last_taken`, che
-    handle() scrive per il `.bang` come per il `.bef`, non i soli colpi.
+    «Quando c'e' stata» e' quando e' stata sparata o fatta amica l'ultima,
+    cioe' l'ultimo evento ⇒ si legge `last_taken`, che handle() scrive per il
+    `.bang` come per il `.bef`, non i soli colpi.
 
     Se chi chiede e' lo stesso che se l'e' presa, si parla in seconda persona:
-    «te la sei presa tu» (vjt, #example 2026-10-13 22:35), come gia' fa
-    `late_by`. Il confronto passa da `canon()`."""
+    «te la sei presa tu», come gia' fa `late_by`. Il confronto passa da
+    `canon()`."""
     last = data.get("last_taken", {}).get(scope) or {}
     at = last.get("at")
     if at is not None:      # `if at` no: uno zero e' un istante, non un'assenza
@@ -678,8 +677,8 @@ def when_line(data, scope, now, nick=None):
 def schedule(data, scope, now, immediate=False):
     """Il prossimo appuntamento di QUELLO scope, con la cadenza di quel canale.
 
-    Ogni canale ha la sua finestra (#example 90-240, #example 60-180 per ordine di
-    vjt del 6/9): con un timer solo per processo la cadenza era per forza uguale
+    Ogni canale ha la sua finestra (per esempio 90-240 in uno, 60-180 in un
+    altro): con un timer solo per processo la cadenza era per forza uguale
     per tutti, ed è il motivo per cui c'era un processo per canale."""
     net, chan = SCOPES[scope]
     lo, hi = net.chans[chan]
@@ -723,7 +722,7 @@ def on_penalty(data, scope, nick, now):
 def flop(data, scope, nick, riga, net, chan, kind):
     """Fucile inceppato (`jam`) o suora che tira dritto (`nope`): la riga va
     in canale e la figuraccia si conta per nick, cosi' la pagina ne fa la
-    percentuale (puppy, #example 13/10). Sta fuori da `scores` apposta: chi
+    percentuale. Sta fuori da `scores` apposta: chi
     ha solo figuracce non e' in classifica. Il JSON si rifa' qui perche'
     altrimenti la pagina la vedrebbe solo alla prossima suora presa."""
     say(net, chan, riga.format(nick=nick, p=PENALTY))
@@ -732,9 +731,9 @@ def flop(data, scope, nick, riga, net, chan, kind):
 
 def conta_flop(data, scope, nick, kind):
     """La figuraccia sul conto del nick, senza riga in canale. `vuoto` e' il
-    colpo a canale spento dato per sondare il timer (player, #example
-    13/10: «penalizzare chi fa .bang/.bef solo per vedere entro quanto
-    arriva»): la previsione resta, ordine di vjt, ma si paga in cilecca %."""
+    colpo a canale spento dato per sondare il timer (chi fa .bang/.bef solo
+    per vedere entro quanto arriva): la previsione resta, ma si paga in
+    cilecca %."""
     conto = data.setdefault("flops", {}).setdefault(scope, {}) \
         .setdefault(canon(nick), {"jam": 0, "nope": 0})
     conto[kind] = conto.get(kind, 0) + 1
@@ -745,17 +744,17 @@ SOFFIATA_WINDOW = 3.0
 
 
 def conta_soffiata(data, scope, nick, gap):
-    """Rivalita' (puppy, #example 13/10): chi ti ha soffiato la suora sotto il
+    """Rivalita': chi ti ha soffiato la suora sotto il
     naso, contata quando `late_by()` dice «l'hai mancata». Chi spara sulla
     propria non e' una rivalita' e non si conta.
 
-    Solo entro SOFFIATA_WINDOW secondi (puppy, #example 13/10): oltre non te
+    Solo entro SOFFIATA_WINDOW secondi: oltre non te
     l'ha soffiata nessuno, eri solo in ritardo. Il `gap` lo calcola chi
     chiama, una volta sola, e si somma per dare la media sulla pagina.
     Forma: soffiate[scope][chi_l_ha_presa][chi_l_ha_mancata] = {"n", "s"},
     `s` la somma dei gap. Un int e' il formato vecchio, contato senza soglia
     e senza tempi: non si sa quante di quelle valgano, quindi si riparte da
-    zero (il pregresso lo ricostruisce tools/backfill_soffiate.py)."""
+    zero (il pregresso si ricostruisce dai log del bot)."""
     chi = (data.get("last_taken", {}).get(scope) or {}).get("nick")
     if not chi or canon(chi) == canon(nick) or not 0 <= gap <= SOFFIATA_WINDOW:
         return
@@ -770,17 +769,17 @@ def conta_soffiata(data, scope, nick, gap):
 
 
 def conta_dorata(data, scope, nick, hits):
-    """Rivalita' dorata (puppy, #example 13/10): chi ti ha soffiato la dorata
+    """Rivalita' dorata: chi ti ha soffiato la dorata
     dopo che ci avevi gia' messo le mani. `hits` sono i colpi andati a segno
     senza chiuderla (`nun["hits"]`); chi la chiude sui colpi degli altri ruba
-    una volta a ciascuno, non una per colpo: tre botte di vjt sono UNA dorata
-    portata via a vjt. Se la chiude sui soli colpi propri non ha rubato niente.
+    una volta a ciascuno, non una per colpo: tre botte di alice sono UNA dorata
+    portata via ad alice. Se la chiude sui soli colpi propri non ha rubato niente.
 
     Forma: dorate_rubate[scope][chi_l_ha_chiusa][chi_ci_aveva_sparato] = n e
     ultime_vite[scope][chi] = n, l'ultima vita tolta sul lavoro altrui. Una
     dorata in giro da prima che `hits` esistesse arriva con la lista vuota e
-    non conta: meglio un furto perso che uno inventato. Il pregresso lo
-    ricostruisce tools/backfill_dorate.py. Il JSON lo riscrive chi chiama."""
+    non conta: meglio un furto perso che uno inventato. Il pregresso si
+    ricostruisce dai log del bot. Il JSON lo riscrive chi chiama."""
     chi = canon(nick)
     nicks = (h.get("nick") if isinstance(h, dict) else h for h in hits or ())
     vittime = sorted({canon(n) for n in nicks if isinstance(n, str)} - {chi})
@@ -824,18 +823,17 @@ SELF_VERB = {"bang": "L'hai stesa tu", "bef": "Te la sei fatta amica tu"}
 def late_by(data, scope, nick, now):
     """La coda «l'hai mancata per X» quando spari a suora gia' presa.
 
-    RFE di player (#example 2026-09-09 02:17: «quando manchi la suora di poco,
-    dire di quanto l'hai mancata»), via di vjt in DM alle 16:59. Sopra i due
+    Quando manchi la suora di poco, ti dice di quanto l'hai mancata. Sopra i due
     minuti tace: chi arriva dopo mezz'ora non l'ha mancata di poco, ha solo
     sparato al vuoto, e la riga diventerebbe rumore fisso su ogni `.bang` a
     canale spento.
 
     Se a sparare e' lo STESSO che se l'e' presa, «l'hai mancata: se l'e' presa
-    vjt» e' falso due volte — non ha mancato niente e quel nick e' il suo.
-    Ordine di vjt (#example 2026-09-18 21:22: «"l'hai stesa" non "l'hai mancata"
-    in questo caso»), che si era scaricato il tamburo sul vuoto dopo aver steso
-    la dorata. Il confronto passa da `canon()`: lo stato tiene il casing visto
-    al colpo, e `vjt` che ritira col nick in maiuscolo e' sempre lui."""
+    alice» e' falso due volte — non ha mancato niente e quel nick e' il suo:
+    «l'hai stesa», non «l'hai mancata» (succede a chi si scarica il tamburo
+    sul vuoto dopo aver steso la dorata). Il confronto passa da `canon()`: lo
+    stato tiene il casing visto al colpo, e `alice` che ritira col nick in
+    maiuscolo e' sempre lei."""
     last = data.get("last_taken", {}).get(scope)
     if not last:
         return ""
@@ -853,9 +851,8 @@ def chi_e_stato(data, scope, now):
     """La riga di `.chiestato`: chi ha fatto l'ultima operazione sull'ultima
     suora, cosa ha fatto e quanto fa.
 
-    Ordine di vjt, #example 2026-09-10 23:36: «aggiungi al bot convento il
-    comando .chiestato !chiestato che mostra l'ultimo attore» / «dell'ultima
-    operazione sull'ultima suora».
+    `.chiestato` / `!chiestato` mostra l'ultimo attore dell'ultima
+    operazione sull'ultima suora.
 
     Legge `last_taken`, che esisteva gia' per `late_by()` ma teneva solo nick e
     istante: il verbo e la dorata sono stati aggiunti alla scrittura insieme a
@@ -884,7 +881,7 @@ def handle(data, scope, nick, cmd, now):
     if cmd in ("suore",):
         s = score_for(data, scope, nick)
         # Le dorate stanno nello stato da sempre ma non si vedevano da nessuna
-        # parte (ordine di vjt, 7/9): il conto totale le comprende gia', qui si
+        # parte: il conto totale le comprende gia', qui si
         # dichiara solo quante di quelle erano dorate. Zero dorate = riga
         # invariata, che e' il caso di quasi tutti.
         gold = s.get("golden", 0)
@@ -892,7 +889,7 @@ def handle(data, scope, nick, cmd, now):
                   if gold else "")
         # La coda sul canale (ultima presa + finestra della prossima) sta nella
         # STESSA PRIVMSG, non in una seconda riga: `.suore` lo battono in tanti
-        # e due righe a testa allagano il canale ([[feedback_no_orphan_line_tails]]).
+        # e due righe a testa allagano il canale.
         say(net, chan, f"{nick} ha fatto fuori {s['kills']} "
                        f"{plural(s['kills'], 'suora', 'suore')}{di_cui} e ne ha "
                        f"fatte amiche {s['friends']} in {chan}. "
@@ -900,9 +897,11 @@ def handle(data, scope, nick, cmd, now):
         return True  # score_for puo' aver creato la riga del nick
 
     if cmd in ("stat", "stats"):
-        # Sola lettura come `.chiestato` (player, #example 2026-10-25 17:14):
-        # il link alla pagina del canale in cui lo chiedi.
-        say(net, chan, f"{nick}: classifica di {chan} su {stat_url(scope)}")
+        # Sola lettura come `.chiestato`: il link alla pagina del canale in
+        # cui lo chiedi.
+        url = stat_url(scope)
+        say(net, chan, f"{nick}: classifica di {chan} su {url}" if url
+            else f"{nick}: nessuna pagina delle classifiche, qui.")
         return False
 
     if cmd in ("chiestato", "chiesato"):
@@ -913,8 +912,8 @@ def handle(data, scope, nick, cmd, now):
         return False
 
     if cmd in ("classifica", "killers"):
-        # Due righe per ordine di vjt (#example 9/9, 01:32): «una per i machi e
-        # una per i loffi». La seconda esce solo se un loffio esiste davvero.
+        # Due righe: una per i machi e una per i loffi. La seconda esce solo
+        # se un loffio esiste davvero.
         say(net, chan, leaderboard(data, scope))
         loffi = marpioni(data, scope)
         if loffi:
@@ -923,7 +922,7 @@ def handle(data, scope, nick, cmd, now):
 
     # Il ban vale sul fucile e sull'amicizia, non sulle statistiche: chi e'
     # bannato puo' ancora leggere la classifica, non giocarci. Parla ogni
-    # volta, apposta — «diglielo» era parte dell'ordine.
+    # volta, apposta: il bannato deve saperlo.
     until = bans().get(canon(nick), 0)
     if until == float("inf"):
         say(net, chan, f"{nick}: per te il gioco è chiuso, sei in ban.")
@@ -940,8 +939,7 @@ def handle(data, scope, nick, cmd, now):
             return False
         # La suora se l'e' presa un altro mentre avevi il fucile inceppato:
         # l'inceppo non ha piu' niente da proteggere, si dimentica e il colpo
-        # prende la riga del colpo a vuoto, «l'hai mancata» compreso
-        # (player, #example 2026-11-16 00:28).
+        # prende la riga del colpo a vuoto, «l'hai mancata» compreso.
         data["penalty"][scope].pop(canon(nick), None)
 
     if not here:
@@ -992,7 +990,7 @@ def handle(data, scope, nick, cmd, now):
     data["nuns"][scope] = None
     # Chi l'ha presa e quando: lo legge late_by() per dire agli altri di quanto
     # sono arrivati tardi. Nick col casing visto ora, non canonicalizzato.
-    # `cmd` e `golden` sono per `.chiestato` (vjt, 10/9): senza il verbo la riga
+    # `cmd` e `golden` sono per `.chiestato`: senza il verbo la riga
     # potrebbe dire chi, mai cosa. Il nick resta col casing visto ora, non
     # canonicalizzato — lo legge anche late_by().
     data.setdefault("last_taken", {})[scope] = {"at": now, "nick": nick,
@@ -1004,7 +1002,7 @@ def handle(data, scope, nick, cmd, now):
         s["golden"] = s.get("golden", 0) + 1
         # `golden` resta il totale (lo legge `.suore`), le amiche dorate si
         # contano anche a parte: senza, la riga dei marpioni e quella dei
-        # killer si spartivano lo stesso numero (puppy, #example 13/10).
+        # killer si spartivano lo stesso numero.
         if cmd == "bef":
             s["golden_friends"] = s.get("golden_friends", 0) + 1
         conta_dorata(data, scope, nick, nun.get("hits"))
@@ -1067,16 +1065,16 @@ def leaderboard(data, scope, limit=7, maxlen=380):
     # Le dorate si mostrano solo se in classifica ce n'e' almeno una: la legenda
     # costa byte alla riga (il tetto e' `maxlen`), e su un canale dove nessuno ne
     # ha ancora stesa una sarebbe legenda per un simbolo che non compare.
-    # Formato `3, di cui 1 ★`: il `3★1` di prima non si capiva (vjt, 7/9) —
+    # Formato `3, di cui 1 ★`: il `3★1` di prima non si capiva —
     # due numeri attaccati si leggono come un punteggio composto, non come
     # "tre suore, una delle quali dorata".
-    # Prefisso `[Sparasuore]` per ordine di vjt (#example 20:28): su `!classifica`
+    # Prefisso `[Sparasuore]`: su `!classifica`
     # nudo parlano piu' giochi di fila e senza etichetta le righe si leggono
     # come una classifica sola. Il canale non lo dice piu' nessuno: la riga
     # esce nel canale a cui si riferisce.
     # Medaglie ai primi tre e puntino agli altri, come la hall of fame
     # dell'impiccato: le due classifiche escono di fila sullo stesso
-    # `!classifica` e devono somigliarsi (vjt, #example 20:28).
+    # `!classifica` e devono somigliarsi.
     has_gold = any(dorate(s, "kills") for s in rank)
     head = ("🔫 [Sparasuore] Classifica (⭐ = dorate): " if has_gold
             else "🔫 [Sparasuore] Classifica: ")
@@ -1084,12 +1082,10 @@ def leaderboard(data, scope, limit=7, maxlen=380):
 
 
 def marpioni(data, scope, limit=7, maxlen=380):
-    """La riga gemella di chi le suore se le fa amiche (ordine di vjt, 9/9).
+    """La riga gemella di chi le suore se le fa amiche.
 
-    Si chiamava «Crumiri» fino al 2026-09-09 16:59: rinominata su proposta di
-    `player` (#example 14:45, «chi fa .bef non vuole farsi amiche le suore ma
-    sedurle») e via di vjt in DM («marpioni ok»). La parola l'aveva scelta lui,
-    quindi solo lui poteva cambiarla.
+    Si chiamava «Crumiri»: rinominata perche' chi fa .bef non vuole farsi
+    amiche le suore ma sedurle.
 
     Sta separata dalla classifica dei killer per la ragione scritta la': chi
     fa amicizia non e' ultimo fra i killer, e' in un'altra partita — e due
@@ -1114,15 +1110,14 @@ def _rank_line(head, rank, field, maxlen, rest=()):
     il pezzo successivo sfora: un nick lungo ne vale tre corti.
 
     `rest` sono i giocatori tagliati fuori dal cap: si chiudono in una voce
-    sola `altri N (M)` invece di sparire (vjt, #example 13/9 18:55). La coda
+    sola `altri N (M)` invece di sparire. La coda
     e' un numero, non una lista: chi vuole il proprio punteggio esatto e'
     fuori dai primi e la riga non e' il posto dove cercarlo."""
-    # Il parimerito prende la STESSA medaglia (vjt, #example 9/9 01:34: «tra i
-    # marpioni player e player sono a parimerito»): la medaglia la decide il
+    # Il parimerito prende la STESSA medaglia: la medaglia la decide il
     # punteggio, non la posizione nella lista. Due a pari sono due ori, e il
     # terzo punteggio distinto prende il bronzo — piazzamento denso, come si fa
-    # sul podio vero. E dopo due ori si va a BRONZO, non ad argento (vjt,
-    # 01:35: «e poi player il bronzo»): la posizione e' quanta gente hai
+    # sul podio vero. E dopo due ori si va a BRONZO, non ad argento: la
+    # posizione e' quanta gente hai
     # davvero davanti, quindi due primi bruciano il secondo posto. L'ordine
     # dentro il gruppo resta quello del sort, che ha gia' i suoi spareggi:
     # qui si tolgono solo le medaglie diverse a chi ha lo stesso punteggio.
@@ -1137,8 +1132,7 @@ def _rank_line(head, rank, field, maxlen, rest=()):
     for s in rank:
         i = sum(1 for altro in rank if altro[field] > s[field])
         # Dal 4° in giu' NIENTE medaglia: il separatore fra le voci e' gia'
-        # ` · `, e un '·' anche come medaglia dava `· · alk 3` (vjt, #example
-        # 13/9 19:02: «perche' ci sono 2 pallini?»).
+        # ` · `, e un '·' anche come medaglia dava `· · nick 3`, due pallini.
         medaglia = f"{MEDAGLIE[i]} " if i < len(MEDAGLIE) else ""
         oro = dorate(s, field)
         nick = sprinkle(s['nick'], n=3)
@@ -1156,7 +1150,7 @@ def _rank_line(head, rank, field, maxlen, rest=()):
 
 def process(net, line, data, now, talk=True):
     """Una riga del log di UNA rete. Il canale si risolve a scope dentro quella
-    rete: lo stesso `#example` su un'altra rete è un altro scope, e una riga
+    rete: lo stesso `#games` su un'altra rete è un altro scope, e una riga
     letta dal log sbagliato non può più finire nella partita giusta."""
     m = PRIVMSG_PAT.search(line)
     if not m:
