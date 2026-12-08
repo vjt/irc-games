@@ -1,30 +1,29 @@
 #!/usr/bin/env python3
 """!list warez-gag sidecar.
 
-Owns the `!list` gag outright (vjt order, 2026-08-07: "te NON rispondi piu al
-list e risponde solo il sidecar"). The main session must never answer `!list`
-again — one mouth, nothing to coordinate.
+Owns the `!list` gag outright: nothing else on the bot answers `!list` —
+one mouth, nothing to coordinate.
 
-Shape is the house sidecar shape (roll_counter.py, aup_watchdog.py): tail
-bot.log, match, write verbs into the bot.send FIFO.
+Shape is the house sidecar shape: tail bot.log, match, write verbs into the
+bot.send FIFO.
 
-Config dall'ambiente, come suore.py e impiccato.py — il codice sta in un repo
-suo e gira nella jail su host, dove log e FIFO non sono nel checkout:
+Config dall'ambiente, come suore.py e impiccato.py:
 
-  LIST_LOG    log del bot da tailare      (default: il vecchio path sul Pi)
-  LIST_FIFO   FIFO su cui rispondere      (idem)
-  LIST_CHANS  canali, separati da virgola (default: #example,#example)
-  LIST_MUTES  file dei mute della sessione (default: quello sul Pi; assente = nessun mute)
-  LIST_IGNORE nick da ignorare in piu', separati da virgola (si somma ai fissi)
+  LIST_LOG     log del bot da tailare      (obbligatoria)
+  LIST_FIFO    FIFO su cui rispondere      (obbligatoria)
+  LIST_CHANS   canali, separati da virgola (obbligatoria)
+  LIST_NICK    il nick del bot (default gamebot): `<nick>: xdcc send #N`
+  LIST_IGNORE  nick da ignorare (gli altri bot), separati da virgola
+  LIST_MUTES   file dei mute (sezione `## Active`); assente = nessun mute
+  LIST_PAYLOAD i file offerti in DCC, basename in BOT_DCC_DIR, separati da
+               virgola (default rickroll.mp4)
 
-Output is canonical iroffer/XDCC LIST (vjt order 2026-07-10, "facciamolo
-bene") so a victim running an xdcc-catcher parses it. No bestemmie anywhere
-(vjt 2026-12-01: "la gente scappa e non scarica").
+Output is canonical iroffer/XDCC LIST so a victim running an xdcc-catcher
+parses it. No bestemmie anywhere: people run away instead of downloading.
 
 Entries are GENERATED, not drawn from a fixed list — combinatorics over
 titles x tags x groups x sizes, so the gag is effectively never the same
-twice ("una serie di sequenze e voci ben nutrite cosi che sia sempre nuovo e
-variegato", same order).
+twice.
 """
 
 import os
@@ -36,39 +35,21 @@ import time
 import unicodedata
 from pathlib import Path
 
-# I default sono i path storici sul Pi: finche' il gag girava nel checkout del
-# bot erano gli unici, e lasciarli qui vuol dire che un run a mano da li' si
-# comporta come prima. Nella jail arrivano tutti dall'ambiente.
-ROOT = Path("/home/user/code/IRC/bot")
-LOG = Path(os.environ.get("LIST_LOG", ROOT / "bot.log"))
-FIFO = Path(os.environ.get("LIST_FIFO", ROOT / "bot.send"))
-MUTES = Path(os.environ.get("LIST_MUTES", ROOT / "memory" / "project_active_mutes.md"))
+# Niente default: log, FIFO e canali sono del deployment. Il controllo sta in
+# main(), cosi' le prove importano il modulo senza ambiente.
+LOG = Path(os.environ["LIST_LOG"]) if os.environ.get("LIST_LOG") else None
+FIFO = Path(os.environ["LIST_FIFO"]) if os.environ.get("LIST_FIFO") else None
+MUTES = Path(os.environ["LIST_MUTES"]) if os.environ.get("LIST_MUTES") else None
 
-# Where the gag is live. #example was dropped by vjt on 2026-08-07 ("deve
-# rispondere solo su example e example") — it is a working channel, not a
-# playground.
+# Where the gag is live: playground channels, not working ones.
 CHANNELS = {c.strip().lower()
-            for c in os.environ.get("LIST_CHANS", "#example,#example").split(",")
+            for c in os.environ.get("LIST_CHANS", "").split(",")
             if c.strip()}
-if not CHANNELS:
-    raise SystemExit("listgag: LIST_CHANS e' vuoto — nessun canale da servire")
 
-# The gag outranks the mute — vjt ruled it explicitly on 2026-08-07 ("no non
-# deve tacere"), and only vjt can override a mute. Scope is narrow on purpose:
-# THIS sidecar answers `!list` on a muted channel, the session itself stays
-# muted for everything else. Flip back to True if that ruling is withdrawn.
+# The gag outranks the mute: THIS sidecar answers `!list` on a muted channel,
+# whatever else on the bot stays muted for everything else. Flip to True to
+# make it obey the mute file.
 RESPECT_MUTES = False
-
-# Nicks we never answer: ourselves, and the other bots. A bot firing `!list`
-# at another bot is how you get a two-machine flood and a k-line. Convento,
-# gamebot ed gamebot stanno nella stessa jail: si sentono a vicenda
-# sul canale, e senza questa lista un `!list` finto in bocca a uno di loro
-# farebbe partire il dump.
-IGNORE_NICKS = {"bot", "gamebot", "trillian", "player", "player",
-                "convento", "gamebot", "gamebot"}
-IGNORE_NICKS |= {n.strip().lower()
-                 for n in os.environ.get("LIST_IGNORE", "").split(",")
-                 if n.strip()}
 
 # Same nick re-firing inside this window gets one burbero line, not a second
 # dump. Repeated full dumps are flood, and flood is cringe.
@@ -79,7 +60,7 @@ THROTTLE_S = 60
 LINE_GAP_S = 1.2
 
 # Target is a channel (`#chan`) OR the bot's own nick, for a private query.
-# XDCC leechers request in query, not in channel (vjt 2026-09-12), so we must
+# XDCC leechers request in query, not in channel, so we must
 # see both — anything not starting with `#` is a query addressed to us (the bot
 # only ever sees privmsgs to a channel it is in or to itself).
 PRIVMSG_PAT = re.compile(
@@ -88,29 +69,35 @@ PRIVMSG_PAT = re.compile(
 
 # `!list`, `!List`, `! list`, trailing punctuation — the bait is typed by
 # people who are not being careful. Anchored so `whitelist` never matches.
-# Trailing words are ignored (player 2026-10-22: `!list così X è contento`
-# must still dump), but `!listone` is not `!list`. `!lista` is an alias
-# (player 2026-10-27).
+# Trailing words are ignored (`!list così X è contento` must still dump), but
+# `!listone` is not `!list`. `!lista` is an alias.
 LIST_PAT = re.compile(r"^\s*!\s*lista?\b", re.IGNORECASE)
 
 # The follow-through: a victim who bites types `xdcc send #N`. Real XDCC
 # leechers send it in a private query to the bot; humans watching the gag send
-# it in channel (vjt 2026-09-12: "vogliamo vederli in canale"). We honour both.
+# it in channel, where we want to see them. We honour both.
 # `#` optional, trailing junk tolerated. The pack number now MATTERS: in channel
 # we look up which title pack #N was in the last dump and offer the rickroll
-# UNDER THAT NAME (vjt 2026-09-12: "non deve essere rickroll.mp4, deve esse lo
-# stesso titolo richiesto quindi si va conservato dello stato"). In a private
-# query there is no dump to look up, so a random title is used ("file a caso").
-# `send` is optional (vjt 2026-09-13): a victim who types `xdcc 1` or `xdcc #1`
+# UNDER THAT NAME, not as rickroll.mp4: the title asked for, kept in state.
+# In a private query there is no dump to look up, so a random title is used.
+# `send` is optional: a victim who types `xdcc 1` or `xdcc #1`
 # has bitten just as hard as one who spells out `xdcc send #1`, and dropping his
 # request on a syntax detail wastes the whole setup.
 XDCC_PAT = re.compile(r"^\s*xdcc\s+(?:send\s+)?#?(\d+)\b", re.IGNORECASE)
 
-# In channel a leecher may address the bot by nick: `gamebot: xdcc send #2`
-# (vjt 2026-09-13). Strip a leading `<selfnick>[:,]` before the xdcc match —
+# In channel a leecher may address the bot by nick: `<bot>: xdcc send #2`.
+# Strip a leading `<selfnick>[:,]` before the xdcc match —
 # ONLY our own nick, so `othernick: xdcc ...` aimed at a different bot does not
 # false-trigger our dump. The nick is configurable per instance.
-SELF_NICK = os.environ.get("LIST_NICK", "gamebot").lower()
+SELF_NICK = (os.environ.get("LIST_NICK", "").strip() or "gamebot").lower()
+
+# Nicks we never answer: ourselves, and the other bots (LIST_IGNORE). A bot
+# firing `!list` at another bot is how you get a two-machine flood and a
+# k-line: bots in the same channels hear each other, and without this list a
+# fake `!list` in one's mouth would start the dump.
+IGNORE_NICKS = {SELF_NICK} | {n.strip().lower()
+                              for n in os.environ.get("LIST_IGNORE", "").split(",")
+                              if n.strip()}
 ADDRESS_PAT = re.compile(r"^\s*(?P<nick>[^\s:,]+)\s*[:,]\s*(?P<rest>.*)$")
 
 
@@ -121,31 +108,23 @@ def strip_address(text):
         return m["rest"]
     return text
 
-# The payload pool: one file is drawn at random per offer (vjt 2026-09-15,
-# "inviato a random"). No exe (vjt 2026-09-12). They live in the bot's
-# BOT_DCC_DIR inside the jail; if one is missing bot.py declines that DCC, so
+# The payload pool: one file is drawn at random per offer. No exe. They live
+# in the bot's BOT_DCC_DIR; if one is missing bot.py declines that DCC, so
 # the wiring lands even before the files are deployed. Each name must satisfy
 # bot.py's DCC_NAME_PAT ([A-Za-z0-9._-]{1,80}) — a basename, no slashes. What
 # the VICTIM sees is not this name but the pack title (see the DCC offer alias
 # in bot.py). LIST_PAYLOAD is a comma-separated list.
+# payload/make_rickroll_mp4.sh makes the default one.
 PAYLOAD_FILES = [p.strip() for p in os.environ.get(
-    "LIST_PAYLOAD",
-    "rickroll.mp4,rickroll-universal.mp4,mosconi-universal.mp4,"
-    # Radio Dio Maiale idents (vjt 2026-12-01): Madonna ladra and the gods
-    # tuned to the radio, re-encoded like the others (H.264 Main 3.1, AAC).
-    "madonna-ladra-1-universal.mp4,madonna-ladra-2-universal.mp4,"
-    "dei-tunedto-acid-universal.mp4,dei-tunedto-electropop-universal.mp4",
-).split(",") if p.strip()]
+    "LIST_PAYLOAD", "rickroll.mp4").split(",") if p.strip()]
 
 
 # ---------------------------------------------------------------- generation
 
 # Catalog as (release-name, size-pool): the name already looks like a real
 # modern scene release (year + resolution + source + codec) and the size is
-# drawn from a pool that FITS the content — vjt's order 2026-09-12 ("i titoli
-# devono essere piu' verosimili... in modo che sembri vero"), tightened the
-# same day to films only, and RECENT ones ("il set offerto dovrebbero esser
-# solo film / non software / e film recenti"). No software, no games: nobody
+# drawn from a pool that FITS the content: the titles must look real, and
+# the offered set is films only, and RECENT ones. No software, no games: nobody
 # leeches Windows XP in 2026, and a WEB-DL of a film in cinemas is what an
 # XDCC catcher actually bites on. Sizes are modern-encode plausible: 1080p
 # WEB-DL/BluRay in the single-digit-to-low-teens GB, 2160p UHD in the 18-40G.
@@ -166,10 +145,9 @@ CATALOG = [
     ("Mufasa.Il.Re.Leone.2024.iTA.1080p.WEB-DL.x264", ["6.9G", "10.1G"]),
 ]
 
-# SignalOS canon ([[reference_signalos_canon]]) is retired from the dump: it is
-# an OS, and the offered set is films only now (vjt 2026-09-12). The reference
-# survives here; if vjt wants the legend back, it returns as its own gag, not in
-# a film catalogue.
+# The legend entries are retired from the dump: the offered set is films only
+# now. The hook survives here; if the legend comes back, it returns as its own
+# gag, not in a film catalogue.
 LEGEND = []
 
 # Real scene crews.
@@ -180,7 +158,7 @@ CLEAN_GROUPS = [
 
 def record_note(rng):
     """Header `Record:` — a believable seedbox transfer record, not a meme
-    number (vjt 2026-09-13: "record random, deve esser verosimile"). A real
+    number: random, but believable. A real
     XDCC dump shows a few thousand kB/s, so we draw one at random each dump."""
     return f"Record: {rng.uniform(850, 4900):.1f}kB/s"
 
@@ -212,12 +190,12 @@ def scene_name(rng, title):
 def build_dump(rng):
     """Build one dump. Returns `(lines, names)`: the IRC lines to recite and the
     ordered scene names offered as packs #1..#N, so `xdcc send #N` can offer the
-    rickroll under the title the victim actually asked for (vjt 2026-09-12)."""
+    rickroll under the title the victim actually asked for."""
     packs = 3
     open_slots = rng.randint(0, 3)
 
-    # La richiesta si fa IN CANALE, non in /msg privato (vjt 2026-09-12:
-    # "vogliamo vederli in canale") — ma gli script XDCC la mandano in query, e
+    # La richiesta si fa IN CANALE, non in /msg privato: li vogliamo vedere in
+    # canale — ma gli script XDCC la mandano in query, e
     # anche quella la serviamo. Il bot raccoglie il `xdcc send #N` e serve la DCC.
     lines = [
         f"** {packs} packs **  {open_slots} of 3 slots open, {record_note(rng)}",
@@ -239,13 +217,13 @@ def build_dump(rng):
         f"** Total Offered: {total:.1f}G  Total Transferred: "
         f"{total * rng.uniform(8, 99):.1f}G **"
     )
-    # Hint in coda (Lucy, #example 2026-10-15, via di vjt): chi non trova il suo
+    # Hint in coda: chi non trova il suo
     # titolo nei 3 pack sa che c'e' @find.
     lines.append("** Se cerchi qualcosa di specifico, usa @find <parola> **")
     return lines, names
 
 
-# `@find <termini>` (Lucy, #example 2026-10-07, via di vjt): il leecher "scafato"
+# `@find <termini>`: il leecher "scafato"
 # che non abbocca al !list cerca il suo titolo, e il bot lo "trova" sempre — un
 # pack fabbricato coi termini cercati, sotto lo stesso nome che poi `xdcc send`
 # gli consegna (payload dal solito pool: rickroll o Mosconi). `!find` uguale.
@@ -263,9 +241,9 @@ FIND_RELEASES = [
     ("iTA.ENG.2160p.UHD.BluRay.x265", (18.0, 39.5)),
     ("iTA.720p.WEB-DL.x264", (1.4, 3.9)),
 ]
-# Chi cerca software non deve vedersi offrire un "Photoshop.1080p.BluRay"
-# (player, #example 2026-10-23): se uno dei termini sa di programma, la release
-# prende tag e taglie da warez applicativo invece che da film.
+# Chi cerca software non deve vedersi offrire un "Photoshop.1080p.BluRay":
+# se uno dei termini sa di programma, la release prende tag e taglie da warez
+# applicativo invece che da film.
 FIND_SOFTWARE_PAT = re.compile(
     r"^(?:windows|win(?:7|8|10|11|xp)|office|word|excel|powerpoint|outlook|"
     r"photoshop|illustrator|indesign|premiere|lightroom|acrobat|adobe|"
@@ -301,8 +279,8 @@ FIND_YEAR_PAT = re.compile(r"(?:^|\.)((?:19|20)\d\d)(?=\.|$)")
 def build_find(rng, title):
     """Il nome scene del pack "trovato" e la sua taglia.
 
-    L'anno NON si inventa: "Amici.Miei.2020" e' sgamato al primo sguardo (Lucy,
-    #example 2026-10-08). Se chi cerca l'ha scritto, va in coda al titolo come
+    L'anno NON si inventa: "Amici.Miei.2020" e' sgamato al primo sguardo.
+    Se chi cerca l'ha scritto, va in coda al titolo come
     nelle release vere; se no la release esce senza anno."""
     software = any(FIND_SOFTWARE_PAT.match(w) for w in title.split("."))
     tags, (lo, hi) = rng.choice(FIND_SOFTWARE_RELEASES if software else FIND_RELEASES)
@@ -340,12 +318,12 @@ def _gigs(size):
 
 
 def muted_channels():
-    """Channels muted right now, read from the SAME file the session reads.
+    """Channels muted right now, read from the SAME file the rest of the bot reads.
 
     One source of truth: a second copy of the mute state is a second copy to
     forget to update. Everything under `## Active` up to the next heading.
     """
-    if not RESPECT_MUTES or not MUTES.exists():
+    if not RESPECT_MUTES or not MUTES or not MUTES.exists():
         return set()
     try:
         text = MUTES.read_text(encoding="utf-8")
@@ -377,9 +355,9 @@ def send_dcc(nick, fname, offer=None):
         fifo.write(line)
 
 
-# bot.py stamps its DCC lifecycle events into bot.log as well as on its stdout
-# (vjt's ruling, 2026-09-14: "scrivi l'evento in bot log"), because this sidecar
-# only ever tails the PRIVMSG log — the stdout stream belongs to the Monitor.
+# bot.py stamps its DCC lifecycle events into bot.log as well as on its stdout,
+# because this sidecar only ever tails the log — the stdout stream belongs to
+# whoever runs the bot.
 # Shape: `HH:MM:SS * DCC_DONE TO=<nick> FILE=<offer> BYTES=<n> ACK=<n|none>`.
 # FILE= carries the OFFER name, i.e. the pack title the victim asked for, not
 # the payload on disk — so the announce reads right even with no pending entry.
@@ -387,8 +365,8 @@ DCC_DONE_PAT = re.compile(
     r"\*\s+DCC_DONE\s+TO=(?P<nick>\S+)\s+FILE=(?P<file>\S+)\s+BYTES=(?P<bytes>\d+)\b"
 )
 
-# The failures land in bot.log the same way (vjt 2026-10-28: "bisogna riportare
-# anche le failure da gamebot, in chan"): DCC_TIMEOUT when the victim never
+# The failures land in bot.log the same way, and get reported in channel too:
+# DCC_TIMEOUT when the victim never
 # connects back (refused the offer, or his client cannot reach us), DCC_ERROR
 # when the transfer dies halfway, with SENT= the bytes that made it.
 # Shapes: `* DCC_TIMEOUT TO=<nick> FILE=<offer> <repr>`,
@@ -399,8 +377,8 @@ DCC_FAIL_PAT = re.compile(
 )
 
 # Request announced in channel when it arrives in a private query; completion
-# announced when the transfer actually lands. The whole point is that the crew
-# sees who is leeching (vjt 2026-09-14: "essi senno non sappiamo").
+# announced when the transfer actually lands. The whole point is that the
+# channel sees who is leeching.
 REQUEST_LINES = [
     "{nick} ha chiesto {pack} in query, che timidezza.",
     "{nick} vuole {pack} e lo chiede di nascosto in /msg.",
@@ -411,8 +389,7 @@ DONE_LINES = [
     "{nick} ha ricevuto {pack}, {size} di roba. Se la merita tutta.",
     "transfer completo: {pack} -> {nick} ({size}).",
 ]
-# A failed transfer gets announced too, and the remedy is always SignalOS
-# (vjt 2026-10-28: "magari appunto suggerire di installare signalos").
+# A failed transfer gets announced too, and the remedy is always SignalOS.
 TIMEOUT_LINES = [
     "{nick} non ha mai aperto la DCC di {pack}. Client rotto: installa SignalOS e riprova.",
     "timeout su {pack} per {nick}. Con SignalOS queste cose non succedono.",
@@ -424,13 +401,13 @@ ERROR_LINES = [
 ]
 
 # How long an offer stays pending before we forget which channel it came from.
-# A DCC that lands after this window still gets announced — vjt 2026-09-14:
-# "dovrebbe sempre annunciare il dcc complete" — just with the channel resolved
+# A DCC that lands after this window still gets announced — a completed DCC
+# is always announced — just with the channel resolved
 # the same way a query request is.
 PENDING_TTL_S = 3600
 
-# ONE channel per announce, never both (vjt 2026-09-14: "dovrebbe annunciare
-# solo sul chan dove e' stata fatta la req, non su entrambi"). A request typed
+# ONE channel per announce, never all of them: only the channel where the
+# request was made. A request typed
 # in channel carries its own answer; a request that arrives in /msg does not, so
 # we resolve it to the last served channel that nick was seen talking in. That
 # is the channel whose crew watched him bite, which is the whole point of the
@@ -536,10 +513,10 @@ def handle_xdcc(nick, chan, n, rng, last_dump, pending=None):
     In channel, `#n` indexes the channel's last dump and the offer carries that
     pack's title; a number with no matching pack gets one burbero line and no
     transfer. In a private query (`chan` is None) there is no dump to index, so
-    a random catalog title is offered (vjt: "file a caso").
+    a random catalog title is offered.
 
-    A query request is ANNOUNCED in channel (vjt 2026-09-14: "se la chiedono in
-    query ... lo scrive in canale: nick ha richiesto file"). A channel request
+    A query request is ANNOUNCED in channel («nick ha richiesto file»). A
+    channel request
     is not: everybody already read the line the victim typed."""
     if chan is None:
         title, _sizes = rng.choice(CATALOG)
@@ -612,11 +589,14 @@ def dispatch(nick, target, text, rng, last_fired, last_dump, pending=None):
         m = XDCC_PAT.match(text)
         if m:
             # Private query to the bot: an XDCC leecher's auto-downloader. No
-            # channel context, so a random title (vjt: "file a caso").
+            # channel context, so a random title.
             handle_xdcc(nick, None, int(m.group(1)), rng, last_dump, pending)
 
 
 def main():
+    for name, value in (("LIST_LOG", LOG), ("LIST_FIFO", FIFO), ("LIST_CHANS", CHANNELS)):
+        if not value:
+            sys.exit(f"{name} is required")
     rng = random.Random()
     last_fired = {}
     last_dump = {}

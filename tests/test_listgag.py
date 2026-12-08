@@ -1,10 +1,9 @@
-"""Invarianti del !list warez-gag dopo il restyle verosimile (vjt 2026-09-12).
+"""Invarianti del !list warez-gag dopo il restyle verosimile.
 
 Il gag deve "sembrare vero": nomi scene plausibili, taglie coerenti col
-contenuto. Bestemmie tolte del tutto il 2026-12-01 (vjt: la gente scappa e
-non scarica).
+contenuto. Bestemmie tolte del tutto: la gente scappa e non scarica.
 
-Poi il wiring `xdcc send #N` -> DCC del rickroll (vjt 2026-09-12): gli XDCC
+Poi il wiring `xdcc send #N` -> DCC del rickroll: gli XDCC
 leecher lo mandano in QUERY al bot, gli umani in canale; entrambi ricevono lo
 stesso file (mp4), niente exe. Il numero del pack ora CONTA: in canale l'offerta
 porta il titolo del pack #N dell'ultimo dump (stato per-canale); in query, dove
@@ -15,6 +14,8 @@ import random
 import re
 import sys
 
+# Il deployment finto: due canali serviti, il nick del bot, un altro bot.
+os.environ.update(LIST_CHANS="#chat,#games", LIST_NICK="ListBot", LIST_IGNORE="otherbot")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import listgag  # noqa: E402
 
@@ -28,7 +29,7 @@ SIZE_BY_TITLE = {t: set(sizes) for t, sizes in listgag.CATALOG + listgag.LEGEND}
 
 
 def test_catalog_is_films_only():
-    # vjt 2026-09-12: solo film, no software/giochi. Niente ISO/exe/ROM/keygen
+    # Solo film, no software/giochi. Niente ISO/exe/ROM/keygen
     # nei titoli, e ogni titolo porta un marcatore da film (anno + risoluzione).
     bad = re.compile(r"\b(ISO|OEM|Retail|NoCD|NoSteam|keygen|crack)\b", re.I)
     for title, _sizes in listgag.CATALOG:
@@ -54,8 +55,8 @@ def test_shape_and_sizes():
 
 
 def test_no_bestemmie():
-    """vjt 2026-12-01: «togliere le bestemmie da gamebot, la gente scappa e
-    non scarica». Ne' nei nomi dei pack, ne' nell'@find, ne' nelle frasi."""
+    """Niente bestemmie, la gente scappa e non scarica. Ne' nei nomi dei
+    pack, ne' nell'@find, ne' nelle frasi."""
     rng = random.Random(2)
     for _ in range(500):
         lines, _names = listgag.build_dump(rng)
@@ -86,7 +87,7 @@ def test_find_hint_closes_the_dump():
 
 
 def test_find_software_gets_software_tags():
-    # player 2026-10-23: un Photoshop in 1080p fa ridere.
+    # Un Photoshop in 1080p fa ridere.
     rng = random.Random(5)
     video = re.compile(r"\b(1080p|2160p|720p|BluRay|WEB-DL)\b")
     for query in ("photoshop 2024", "autocad", "Windows 11 pro", "office crack"):
@@ -108,12 +109,12 @@ def test_payload_is_a_valid_dcc_name():
 
 
 def test_privmsg_pat_captures_channel_and_query():
-    chan = "< :mario!~m@host PRIVMSG #example :xdcc send #2"
-    query = "< :mario!~m@host PRIVMSG gamebot :xdcc send #2"
+    chan = "< :mario!~m@host PRIVMSG #games :xdcc send #2"
+    query = "< :mario!~m@host PRIVMSG ListBot :xdcc send #2"
     mc = listgag.PRIVMSG_PAT.search(chan)
     mq = listgag.PRIVMSG_PAT.search(query)
-    assert mc and mc["target"] == "#example" and mc["nick"] == "mario"
-    assert mq and mq["target"] == "gamebot" and mq["text"] == "xdcc send #2"
+    assert mc and mc["target"] == "#games" and mc["nick"] == "mario"
+    assert mq and mq["target"] == "ListBot" and mq["text"] == "xdcc send #2"
 
 
 def test_xdcc_pattern():
@@ -122,7 +123,7 @@ def test_xdcc_pattern():
     assert listgag.XDCC_PAT.match("  xdcc  send  #7  ").group(1) == "7"
     assert listgag.XDCC_PAT.match("xdcc list") is None
     assert listgag.XDCC_PAT.match("please xdcc send #1") is None  # anchored
-    # `send` opzionale (vjt 2026-09-13): chi scrive `xdcc 1` ha abboccato uguale
+    # `send` opzionale: chi scrive `xdcc 1` ha abboccato uguale
     assert listgag.XDCC_PAT.match("xdcc 1").group(1) == "1"
     assert listgag.XDCC_PAT.match("xdcc #1").group(1) == "1"
     assert listgag.XDCC_PAT.match("XDCC  #42  grazie").group(1) == "42"
@@ -131,8 +132,8 @@ def test_xdcc_pattern():
 def test_list_pattern():
     assert listgag.LIST_PAT.match("!list")
     assert listgag.LIST_PAT.match("! List?!")
-    # parole dopo ignorate (player 2026-10-22)
-    assert listgag.LIST_PAT.match("!list così player è contento")
+    # parole dopo ignorate
+    assert listgag.LIST_PAT.match("!list così Judy è contento")
     assert listgag.LIST_PAT.match("!listone") is None
     assert listgag.LIST_PAT.match("!lista")
     assert listgag.LIST_PAT.match("! Lista per favore")
@@ -159,11 +160,11 @@ def test_dispatch_channel_offers_under_pack_title():
     rng = random.Random(4)
     lf, ld = {}, {}
     # prima un !list popola lo stato per-canale
-    listgag.dispatch("mario", "#example", "!list", rng, lf, ld)
-    titles = ld["#example"]
+    listgag.dispatch("mario", "#games", "!list", rng, lf, ld)
+    titles = ld["#games"]
     assert len(titles) == 3, ld
     # xdcc send #2 -> DCC del payload, offerto col TITOLO del pack #2 + .mp4
-    listgag.dispatch("mario", "#example", "xdcc send #2", rng, lf, ld)
+    listgag.dispatch("mario", "#games", "xdcc send #2", rng, lf, ld)
     assert len(calls["dcc"]) == 1, calls
     nick, fname, offer = calls["dcc"][0]
     assert nick == "mario" and fname in listgag.PAYLOAD_FILES, calls
@@ -175,10 +176,10 @@ def test_dispatch_channel_out_of_range_no_dcc():
     calls = _recording()
     rng = random.Random(41)
     lf, ld = {}, {}
-    listgag.dispatch("mario", "#example", "!list", rng, lf, ld)
+    listgag.dispatch("mario", "#games", "!list", rng, lf, ld)
     calls["say"].clear()
     # #9 non esiste: una riga burbera, nessuna DCC
-    listgag.dispatch("mario", "#example", "xdcc send #9", rng, lf, ld)
+    listgag.dispatch("mario", "#games", "xdcc send #9", rng, lf, ld)
     assert calls["dcc"] == [], calls
     assert len(calls["say"]) == 1 and "#9" in calls["say"][0][1], calls
 
@@ -188,7 +189,7 @@ def test_dispatch_query_offers_random_title():
     rng = random.Random(42)
     lf, ld = {}, {}
     # query privata al bot: nessun dump, titolo a caso ma offerta valida
-    listgag.dispatch("mario", "gamebot", "xdcc send #1", rng, lf, ld)
+    listgag.dispatch("mario", "ListBot", "xdcc send #1", rng, lf, ld)
     assert len(calls["dcc"]) == 1, calls
     nick, fname, offer = calls["dcc"][0]
     assert nick == "mario" and fname in listgag.PAYLOAD_FILES, calls
@@ -200,11 +201,11 @@ def test_dispatch_list_dumps_only_in_channel():
     rng = random.Random(5)
     lf, ld = {}, {}
     # !list in canale servito -> un dump (piu' righe), niente DCC
-    listgag.dispatch("mario", "#example", "!list", rng, lf, ld)
+    listgag.dispatch("mario", "#games", "!list", rng, lf, ld)
     assert len(calls["say"]) >= 5 and calls["dcc"] == [], calls
     # !list in query NON dumpa (solo xdcc funziona in query)
     calls["say"].clear()
-    listgag.dispatch("mario", "gamebot", "!list", rng, lf, ld)
+    listgag.dispatch("mario", "ListBot", "!list", rng, lf, ld)
     assert calls["say"] == [] and calls["dcc"] == [], calls
 
 
@@ -213,10 +214,10 @@ def test_dispatch_ignores_bots_and_unserved_channels():
     rng = random.Random(6)
     lf, ld = {}, {}
     # un altro bot che spara xdcc: niente (o e' flood a due macchine)
-    listgag.dispatch("gamebot", "#example", "xdcc send #1", rng, lf, ld)
-    listgag.dispatch("gamebot", "gamebot", "xdcc send #1", rng, lf, ld)
+    listgag.dispatch("otherbot", "#games", "xdcc send #1", rng, lf, ld)
+    listgag.dispatch("listbot", "ListBot", "xdcc send #1", rng, lf, ld)
     # canale non servito: muto
-    listgag.dispatch("mario", "#example", "xdcc send #1", rng, lf, ld)
+    listgag.dispatch("mario", "#dev", "xdcc send #1", rng, lf, ld)
     assert calls == {"say": [], "dcc": []}, calls
 
 
@@ -224,15 +225,15 @@ def test_dispatch_channel_addressed_xdcc():
     calls = _recording()
     rng = random.Random(4)
     lf, ld = {}, {}
-    listgag.dispatch("mario", "#example", "!list", rng, lf, ld)
-    titles = ld["#example"]
-    # forma addressed `gamebot: xdcc send #2` -> come la forma nuda (vjt 2026-09-13)
-    listgag.dispatch("mario", "#example", "gamebot: xdcc send #2", rng, lf, ld)
+    listgag.dispatch("mario", "#games", "!list", rng, lf, ld)
+    titles = ld["#games"]
+    # forma addressed `listbot: xdcc send #2` -> come la forma nuda
+    listgag.dispatch("mario", "#games", "listbot: xdcc send #2", rng, lf, ld)
     assert len(calls["dcc"]) == 1, calls
     nick, fname, offer = calls["dcc"][0]
     assert nick == "mario" and offer == f"{titles[1]}.mp4", (offer, titles)
     # virgola invece dei due punti, e casing misto: sempre valido
-    listgag.dispatch("mario", "#example", "gamebot, xdcc send #1", rng, lf, ld)
+    listgag.dispatch("mario", "#games", "ListBot, xdcc send #1", rng, lf, ld)
     assert len(calls["dcc"]) == 2, calls
 
 
@@ -240,19 +241,18 @@ def test_dispatch_addressed_to_other_nick_ignored():
     calls = _recording()
     rng = random.Random(4)
     lf, ld = {}, {}
-    listgag.dispatch("mario", "#example", "!list", rng, lf, ld)
+    listgag.dispatch("mario", "#games", "!list", rng, lf, ld)
     # xdcc indirizzato a UN ALTRO bot: non e' roba nostra, muto
-    listgag.dispatch("mario", "#example", "gamebot: xdcc send #2", rng, lf, ld)
+    listgag.dispatch("mario", "#games", "otherbot: xdcc send #2", rng, lf, ld)
     assert calls["dcc"] == [], calls
 
 
 # ---------------------------------------------------------- broadcast in chan
-# vjt 2026-09-14: "se la gente chiede roba a gamebot ... lo scrive in canale:
-# nick ha richiesto file e poi nick ha ricevuto file se lo scaricano", precisato
-# subito dopo con "intendo se la chiedono in query". Quindi: la RICHIESTA si
+# Chi chiede roba al bot in query viene annunciato in canale: «nick ha
+# richiesto file», e poi «nick ha ricevuto file» se lo scarica. Quindi: la RICHIESTA si
 # annuncia solo quando arriva in /msg (in canale l'hanno gia' letta tutti), la
 # RICEZIONE sempre, e l'evento di fine transfer lo scrive bot.py in bot.log
-# ("scrivi l'evento in bot log", stessa serata).
+# (cosi' il sidecar lo legge).
 
 
 def test_dcc_done_pat_reads_the_bot_log_line():
@@ -264,26 +264,26 @@ def test_dcc_done_pat_reads_the_bot_log_line():
     assert m["file"].endswith(".mp4"), m["file"]
     # una riga PRIVMSG normale non deve mai matchare
     assert listgag.DCC_DONE_PAT.search(
-        "22:41:03 < :tizio!~t@host PRIVMSG #example :DCC_DONE TO=mario") is None
+        "22:41:03 < :tizio!~t@host PRIVMSG #games :DCC_DONE TO=mario") is None
 
 
 def test_query_request_announced_where_the_nick_was_last_seen():
-    # vjt 2026-09-14: "solo sul chan dove e' stata fatta la req, non su
-    # entrambi". Una richiesta in query un canale non ce l'ha, quindi si usa
+    # Solo sul canale dove e' stata fatta la richiesta, non su tutti. Una
+    # richiesta in query un canale non ce l'ha, quindi si usa
     # l'ultimo canale servito in cui quel nick ha parlato.
     calls = _recording()
     rng = random.Random(42)
     lf, ld, pending = {}, {}, {}
     listgag.last_seen.clear()
     listgag.last_dump_chan = None
-    listgag.dispatch("mario", "#example", "ciao a tutti", rng, lf, ld, pending)
-    listgag.dispatch("mario", "gamebot", "xdcc send #1", rng, lf, ld, pending)
+    listgag.dispatch("mario", "#games", "ciao a tutti", rng, lf, ld, pending)
+    listgag.dispatch("mario", "ListBot", "xdcc send #1", rng, lf, ld, pending)
     assert len(calls["dcc"]) == 1, calls
     offer = calls["dcc"][0][2]
     assert len(calls["say"]) == 1, calls
     chan, msg = calls["say"][0]
-    assert chan == "#example" and "mario" in msg and offer in msg, calls
-    assert pending["mario"][0] == offer and pending["mario"][1] == "#example", pending
+    assert chan == "#games" and "mario" in msg and offer in msg, calls
+    assert pending["mario"][0] == offer and pending["mario"][1] == "#games", pending
 
 
 def test_query_request_falls_back_to_the_last_dump_channel():
@@ -293,10 +293,10 @@ def test_query_request_falls_back_to_the_last_dump_channel():
     listgag.last_seen.clear()
     listgag.last_dump_chan = None
     # `mario` non ha mai parlato: si ripiega sul canale dell'ultimo dump
-    listgag.dispatch("tizio", "#example", "!list", rng, lf, ld, pending)
+    listgag.dispatch("tizio", "#chat", "!list", rng, lf, ld, pending)
     calls["say"].clear()
-    listgag.dispatch("mario", "gamebot", "xdcc send #1", rng, lf, ld, pending)
-    assert [c for c, _ in calls["say"]] == ["#example"], calls
+    listgag.dispatch("mario", "ListBot", "xdcc send #1", rng, lf, ld, pending)
+    assert [c for c, _ in calls["say"]] == ["#chat"], calls
 
 
 def test_query_request_with_no_channel_at_all_is_silent():
@@ -307,7 +307,7 @@ def test_query_request_with_no_channel_at_all_is_silent():
     listgag.last_dump_chan = None
     # sidecar appena riavviato, nessun contesto: la DCC parte lo stesso, ma non
     # inventiamo un canale in cui annunciarla
-    listgag.dispatch("mario", "gamebot", "xdcc send #1", rng, lf, ld, pending)
+    listgag.dispatch("mario", "ListBot", "xdcc send #1", rng, lf, ld, pending)
     assert len(calls["dcc"]) == 1 and calls["say"] == [], calls
 
 
@@ -315,26 +315,26 @@ def test_channel_request_is_not_announced():
     calls = _recording()
     rng = random.Random(4)
     lf, ld, pending = {}, {}, {}
-    listgag.dispatch("mario", "#example", "!list", rng, lf, ld, pending)
+    listgag.dispatch("mario", "#games", "!list", rng, lf, ld, pending)
     calls["say"].clear()
-    listgag.dispatch("mario", "#example", "xdcc send #2", rng, lf, ld, pending)
+    listgag.dispatch("mario", "#games", "xdcc send #2", rng, lf, ld, pending)
     # l'hanno letta tutti mentre la scriveva: niente seconda riga
     assert calls["say"] == [], calls
-    assert pending["mario"][1] == "#example", pending
+    assert pending["mario"][1] == "#games", pending
 
 
 def test_done_announced_where_the_pack_was_asked():
     calls = _recording()
     rng = random.Random(4)
     lf, ld, pending = {}, {}, {}
-    listgag.dispatch("mario", "#example", "!list", rng, lf, ld, pending)
-    listgag.dispatch("mario", "#example", "xdcc send #2", rng, lf, ld, pending)
+    listgag.dispatch("mario", "#games", "!list", rng, lf, ld, pending)
+    listgag.dispatch("mario", "#games", "xdcc send #2", rng, lf, ld, pending)
     offer = calls["dcc"][0][2]
     calls["say"].clear()
     listgag.announce_done("mario", offer, 3 * 1024 * 1024, rng, pending)
     assert len(calls["say"]) == 1, calls
     chan, msg = calls["say"][0]
-    assert chan == "#example" and "mario" in msg and offer in msg, calls
+    assert chan == "#games" and "mario" in msg and offer in msg, calls
     assert "3.0MB" in msg, msg
     # consumata: un secondo DCC_DONE non ha piu' un canale da cui pescare
     assert "mario" not in pending, pending
@@ -347,18 +347,18 @@ def test_done_without_pending_still_announces_once():
     listgag.last_seen.clear()
     listgag.last_dump_chan = None
     # sidecar riavviato a meta' transfer: lo stato pendente non c'e' piu', ma
-    # il completamento si annuncia SEMPRE (vjt 2026-09-14), in un canale solo
-    listgag.dispatch("mario", "#example", "oh", rng, lf, ld, None)
+    # il completamento si annuncia SEMPRE, in un canale solo
+    listgag.dispatch("mario", "#chat", "oh", rng, lf, ld, None)
     listgag.announce_done("mario", "Wicked.2024.iTA.mp4", 900, rng, {})
     assert len(calls["say"]) == 1, calls
     chan, msg = calls["say"][0]
-    assert chan == "#example" and "Wicked.2024.iTA.mp4" in msg, calls
+    assert chan == "#chat" and "Wicked.2024.iTA.mp4" in msg, calls
 
 
 def test_pending_entries_expire():
     pending = {}
-    listgag.remember_offer(pending, "vecchio", "a.mp4", "#example")
-    pending["vecchio"] = ("a.mp4", "#example",
+    listgag.remember_offer(pending, "vecchio", "a.mp4", "#games")
+    pending["vecchio"] = ("a.mp4", "#games",
                           pending["vecchio"][2] - listgag.PENDING_TTL_S - 1)
     listgag.remember_offer(pending, "nuovo", "b.mp4", None)
     assert "vecchio" not in pending and "nuovo" in pending, pending
@@ -391,7 +391,7 @@ if __name__ == "__main__":
     test_dispatch_ignores_bots_and_unserved_channels()
     print("ok: ignora bot e canali non serviti")
     test_dispatch_channel_addressed_xdcc()
-    print("ok: `gamebot: xdcc send #N` addressed -> come la forma nuda")
+    print("ok: `listbot: xdcc send #N` addressed -> come la forma nuda")
     test_dispatch_addressed_to_other_nick_ignored()
     print("ok: xdcc indirizzato ad altro nick -> muto")
     test_dcc_done_pat_reads_the_bot_log_line()
@@ -421,21 +421,21 @@ def test_dcc_fail_pat_reads_timeout_and_error():
         "22:41:03 * DCC_ERROR TO=mario FILE=Wicked.2024.iTA.mp4 SENT=2097152 ConnectionResetError()")
     assert e and e["kind"] == "ERROR" and e["sent"] == "2097152", e
     assert listgag.DCC_FAIL_PAT.search(
-        "22:41:03 < :tizio!~t@host PRIVMSG #example :DCC_TIMEOUT TO=mario FILE=x") is None
+        "22:41:03 < :tizio!~t@host PRIVMSG #games :DCC_TIMEOUT TO=mario FILE=x") is None
 
 
 def test_timeout_announced_where_the_pack_was_asked_with_signalos():
     calls = _recording()
     rng = random.Random(4)
     lf, ld, pending = {}, {}, {}
-    listgag.dispatch("mario", "#example", "!list", rng, lf, ld, pending)
-    listgag.dispatch("mario", "#example", "xdcc send #2", rng, lf, ld, pending)
+    listgag.dispatch("mario", "#games", "!list", rng, lf, ld, pending)
+    listgag.dispatch("mario", "#games", "xdcc send #2", rng, lf, ld, pending)
     offer = calls["dcc"][0][2]
     calls["say"].clear()
     listgag.announce_fail("mario", offer, "TIMEOUT", None, rng, pending)
     assert len(calls["say"]) == 1, calls
     chan, msg = calls["say"][0]
-    assert chan == "#example" and "mario" in msg and offer in msg, calls
+    assert chan == "#games" and "mario" in msg and offer in msg, calls
     assert "SignalOS" in msg, msg
     assert "mario" not in pending, pending
 
@@ -445,11 +445,11 @@ def test_error_announces_bytes_sent_and_signalos():
     rng = random.Random(1)
     listgag.last_seen.clear()
     listgag.last_dump_chan = None
-    listgag.dispatch("mario", "#example", "oh", rng, {}, {}, None)
+    listgag.dispatch("mario", "#chat", "oh", rng, {}, {}, None)
     listgag.announce_fail("mario", "Wicked.2024.iTA.mp4", "ERROR", 2 * 1024 * 1024, rng, {})
     assert len(calls["say"]) == 1, calls
     chan, msg = calls["say"][0]
-    assert chan == "#example" and "2.0MB" in msg and "SignalOS" in msg, calls
+    assert chan == "#chat" and "2.0MB" in msg and "SignalOS" in msg, calls
 
 
 def test_fail_with_no_channel_is_silent():
@@ -458,3 +458,15 @@ def test_fail_with_no_channel_is_silent():
     listgag.last_dump_chan = None
     listgag.announce_fail("nessuno", "x.mp4", "TIMEOUT", None, random.Random(0), {})
     assert calls["say"] == [], calls
+
+
+def test_main_needs_log_fifo_and_channels(monkeypatch):
+    import pytest
+    monkeypatch.setattr(listgag, "LOG", None)
+    with pytest.raises(SystemExit, match="LIST_LOG"):
+        listgag.main()
+
+
+def test_ignore_list_comes_from_the_environment():
+    assert listgag.SELF_NICK == "listbot"
+    assert listgag.IGNORE_NICKS == {"listbot", "otherbot"}
