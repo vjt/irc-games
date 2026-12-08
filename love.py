@@ -1,35 +1,31 @@
 #!/usr/bin/env python3
-"""love — the TOOLS `!love` command, behind gamebot.
+"""love — the `!love` command of an older IRC bot, rebuilt as a sidecar.
 
-vjt order (2026-10-07): "aggiungi il comando !love ad gamebot, così come
-funziona su TOOLS su ircnet, usa quelle frasi lì ma generane anche di altre".
-
-What TOOLS does, measured on vjt's grappa scrollback of IRCnet (#example,
-#example — 175 invocations, 173 TOOLS lines in the 15 s after them):
+Its phrases plus new ones. What the old bot does, measured on a channel
+scrollback (175 invocations, 173 bot lines in the 15 s after them):
 
   * `!love <nick>` -> ONE line in channel, a phrase drawn at random from a
     fixed pool, with the caller and the target substituted in. Uniform draw,
     repeats included (the same "sogna ... ogni notte" came out three times in
     a row for the same pair, days apart).
   * The target is the FIRST word after the command, verbatim, whatever it is:
-    `!love inverno nucleare` loved `inverno`, `!love nano nudo` loved `nano`.
-    It does not have to be a nick in the channel (`tutto_il_canale`, `TOOLS`
-    itself, `amore_saffico_tra_...` all went through), and loving yourself
-    works (`peluche` -> `peluche`).
+    `!love inverno nucleare` loved `inverno`, `!love pizza fredda` loved `pizza`.
+    It does not have to be a nick in the channel (`tutto_il_canale`, the
+    bot itself, `amore_saffico_tra_...` all went through), and loving yourself
+    works (`alice` -> `alice`).
   * Bare `!love` gets nothing back.
-  * The command is case-insensitive (`!LOVE player` answered).
+  * The command is case-insensitive (`!LOVE bob` answered).
   * Some phrases name only the target ("°o.O {to} sei il mio tesoro"), some
     flip the order ("♥ {to} sei il mio dolce sogno {from} ♥"). Templates
-    below keep each one exactly as TOOLS printed it.
+    below keep each one exactly as the old bot printed it.
 
 Two things on top, both cheap: a short per-channel cooldown against floods,
-and no immediate repeat of the phrase just said in that channel (TOOLS did
-repeat — that was the part nobody would miss).
+and no immediate repeat of the phrase just said in that channel (the old bot
+did repeat — that was the part nobody would miss).
 
-`!slap` and `!pernacchio` (vjt, #example 2026-10-10 12:44, on player's ask:
-"tipo !love però pernacchio") are the same command with another pool: same
+`!slap` and `!pernacchio` are the same command with another pool: same
 target rule, same cooldown, same no-repeat. One daemon serves them all;
-`!sculaccia` (13:51) joined later, a `/me` pool like `!slap`.
+`!sculaccia` joined later, a `/me` pool like `!slap`.
 
 Shape is the house sidecar shape (yt_preview.py, next_counter.py): tail
 bot.log, match, write verbs into the bot.send FIFO, non-blocking, so a dead
@@ -40,32 +36,35 @@ Usage:
   love.py --once FROM TO [CMD]   # print one line (CMD default love), send nothing
 
 Env:
-  LOVE_LOG       bot.log to tail       (default: the bot repo one)
-  LOVE_FIFO      bot.send to write     ('' disables talking — dry runs mute)
-  LOVE_CHANS     comma separated list  (default: #example,#example)
+  LOVE_LOG       bot.log to tail       (required for the daemon)
+  LOVE_FIFO      bot.send to write     (required for the daemon; '' disables
+                 talking — dry runs mute)
+  LOVE_CHANS     comma separated list  (required for the daemon)
   LOVE_COOLDOWN  seconds between two lines in the same channel (default 2)
-  LOVE_NICK      the bot's own nick     (default: gamebot)
+  LOVE_NICK      the bot's own nick, also what `{bot}` says in the phrases
+                 (default: gamebot)
   LOVE_SKIP      commands off per channel, `#chan:cmd,cmd;#chan2:cmd`
-                 (default none; IRCnet #example has TOOLS for love/slap)
+                 (default none; useful where another bot answers them)
   LOVE_ONLY      commands confined to some channels, `cmd:#chan,#chan2;cmd2:#c`
-                 (default `disagio:#example`)
+                 (default none)
   LOVE_STATE     json with the round of each deck, so a restart does not
                  reshuffle (default unset: RAM only)
   LOVE_ONJOIN    channels where whoever JOINs gets a !disagio line aimed at
                  them (default none). The channel must be in LOVE_CHANS too,
                  and !disagio must be allowed there by LOVE_SKIP/LOVE_ONLY.
   LOVE_JOIN_SKIP nicks that never get it, collision suffixes included
-                 (`Nick-123`, `Nick_`); default: the house bots
+                 (`Nick-123`, `Nick_`); comma separated, default none (put
+                 the other bots of the channel here)
   LOVE_JOIN_EVERY seconds before the same nick gets it again in the same
                  channel (default 1800, half an hour)
 
-Disagio on join (vjt 2026-11-22: «chi joina si becca il disagio... attenzione
-solo al join flood»). Same deck and round as `!disagio` in that channel, same
+Disagio on join: whoever joins gets a disagio, minding join floods. Same
+deck and round as `!disagio` in that channel, same
 cooldown. On top: at most 3 a minute per channel; nothing in the first 60 s
 after the bot's own JOIN; nothing for whoever comes back from a netsplit (a
 `QUIT :server server` seen in the last LOVE_JOIN_EVERY). More than 4 JOINs in
 10 s is a split or a botnet: the channel gets ONE «troppo disagio» line (at
-most one per 10 min) and then 120 s of silence on JOINs (vjt, same day).
+most one per 10 min) and then 120 s of silence on JOINs.
 Anti-flood memory is RAM only.
 """
 
@@ -78,17 +77,16 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path("/home/user/code/IRC/bot")
-LOG = os.environ.get("LOVE_LOG", str(ROOT / "bot.log"))
-FIFO = os.environ.get("LOVE_FIFO", str(ROOT / "bot.send"))
+LOG = os.environ.get("LOVE_LOG", "").strip()
+FIFO = os.environ.get("LOVE_FIFO")          # None: not set; '': mute
 CHANNELS = {c.strip().lower() for c in os.environ.get(
-    "LOVE_CHANS", "#example,#example").split(",") if c.strip()}
-# TOOLS answered three `!love` 3 s apart, so the cooldown has to stay under
+    "LOVE_CHANS", "").split(",") if c.strip()}
+# The old bot answered three `!love` 3 s apart, so the cooldown has to stay under
 # that or it stops being the same command. It exists for paste floods.
 COOLDOWN_SEC = float(os.environ.get("LOVE_COOLDOWN", "2"))
-# The bot never targets itself (vjt, #example 2026-10-10 13:54: «evitare il
-# self-slap»): `!slap gamebot` bounces back on whoever typed it.
-BOT_NICK = os.environ.get("LOVE_NICK", "gamebot")
+# The bot never targets itself (no self-slap): `!slap <bot>` bounces back on
+# whoever typed it.
+BOT_NICK = os.environ.get("LOVE_NICK", "").strip() or "gamebot"
 STATE = os.environ.get("LOVE_STATE") or None
 
 
@@ -101,13 +99,12 @@ def parse_skip(spec):
     return out
 
 
-# On IRCnet #example TOOLS already answers !love and !slap (vjt, #example
-# 2026-10-10 13:57): gamebot keeps only the commands TOOLS lacks there.
+# Where another bot already answers some of these commands, the sidecar keeps
+# only the ones that bot lacks there.
 SKIP = parse_skip(os.environ.get("LOVE_SKIP", ""))
 # The other way round: commands that live ONLY on some channels,
-# `cmd:#a,#b;cmd2:#c`. !disagio is #example's (vjt 2026-11-20: «attivo
-# possibilmente solo su #example»), on every network, so it is the default.
-ONLY = parse_skip(os.environ.get("LOVE_ONLY", "disagio:#example"))
+# `cmd:#a,#b;cmd2:#c`.
+ONLY = parse_skip(os.environ.get("LOVE_ONLY", ""))
 
 
 def parse_set(spec):
@@ -116,11 +113,8 @@ def parse_set(spec):
 
 
 ONJOIN = parse_set(os.environ.get("LOVE_ONJOIN", ""))
-# The bots of the house (deploy/ and bot's own): a bot joining is not
-# a newcomer to welcome.
-JOIN_SKIP = parse_set(os.environ.get(
-    "LOVE_JOIN_SKIP",
-    "gamebot,Convento,gamebot,bot,bot,bot"))
+# The other bots of the channel: a bot joining is not a newcomer to welcome.
+JOIN_SKIP = parse_set(os.environ.get("LOVE_JOIN_SKIP", ""))
 JOIN_EVERY = float(os.environ.get("LOVE_JOIN_EVERY", "1800"))
 JOIN_RATE, JOIN_RATE_SEC = 3, 60       # lines per channel per minute
 BURST_JOINS, BURST_SEC = 4, 10         # more than 4 JOINs in 10 s = a burst
@@ -132,9 +126,10 @@ SETTLE_SEC = 60                        # after the bot's own JOIN
 # not wrap the line into two.
 TARGET_MAX = 64
 
-# The pool TOOLS draws from, every distinct template it printed in the
-# scrollback, verbatim. `{from}` = who typed the command, `{to}` = the target.
-TOOLS_PHRASES = [
+# The pool the old bot draws from, every distinct template it printed in the
+# scrollback, verbatim. `{from}` = who typed the command, `{to}` = the target,
+# `{bot}` = LOVE_NICK.
+CLASSIC_PHRASES = [
     "╰☆╮ {from} ti manda la luna e le stelle {to} ╰☆╮",
     "♡ {from} ti pensa 24h su 24 {to} ♡",
     "~*:.｡o○ {from} sogna {to} ogni notte ○o｡.:*~ ♥",
@@ -225,8 +220,8 @@ NEW_PHRASES = [
     "*-.,_,.-* {from} ti manda un bacio in base64 {to}: PDM= *-,_,.-*",
     "°o.O {from} ti vuole bene come irssi vuole bene a screen {to} O.o°",
     "✿ღ {from} ti mette +o, +v e +h, cosi' non ti manca niente {to} ღ✿",
-    # Pool to 100+, adult register (vjt, #example 2026-10-12 12:49:
-    # «almeno 100 frasi ognuno, niente roba da asilo»).
+    # Pool to 100+, adult register: at least 100 lines each, nothing
+    # kindergarten.
     "@>-->-- {from} canta sotto il balcone di {to} finche' dal piano di sopra non piove un vaso di gerani --<--<@",
     "♥ {from} ha trovato {to} dentro un Bacio Perugina: «l'amore e' cieco», e infatti ♥",
     "♪ {from} dedica a {to} «Perdere l'amore» a squarciagola, stonato/a come Ranieri dopo il terzo amaro ♪",
@@ -247,8 +242,8 @@ NEW_PHRASES = [
     "✿ღ {from} ti dedica una poesia da Bacio Perugina {to}: «tu sei il sole, io sto gia' sudando» ღ✿",
     "~*:.｡o○ {from} sogna {to} in un matrimonio con 400 invitati e la torta a sette piani ○o｡.:*~ ♥",
     "(｡♥‿♥｡) {from} ti presenta a mamma {to}: e' il gesto d'amore piu' coraggioso che esista (｡♥‿♥｡)",
-    # Cute ones with Italian and internet pop culture on top (puppy, #example
-    # 2026-10-12 13:01; vjt keeps the old ones, «cringe per definizione»).
+    # Cute ones with Italian and internet pop culture on top; the old ones
+    # stay, cringe by definition.
     "♥ {from} ha messo {to} come preferito su Spotify, e il blend dice 100% di affinita' ♥",
     "♪ {from} e {to}: una playlist condivisa che si chiama solo \"noi\" ♪ ღღღ",
     "✿ {from} ha dato la password di Netflix a {to}, e non la cambiera' mai ✿",
@@ -351,11 +346,11 @@ NEW_PHRASES = [
     "*:・ﾟ✧ {from} ti ha messo {to} nella squadra Pokemon, slot numero uno ✧ﾟ・:*",
 ]
 
-PHRASES = TOOLS_PHRASES + NEW_PHRASES
+PHRASES = CLASSIC_PHRASES + NEW_PHRASES
 
 SLAP_PHRASES = [
     # Rewritten whole, contemporary and kinkier: the old set read as «battute
-    # da RSA» (Lucy, puppy; vjt «ascolta puppy e lucy», #example 2026-10-12 12:59).
+    # da RSA».
     "/me slaps {to} around a bit with a large trout",
     "/me prende il salmone del sushi all you can eat e lo stampa in faccia a {to}, wasabi compreso",
     "/me schiaffeggia {to} con un Labubu, quello falso, il Lafufu",
@@ -465,7 +460,7 @@ SLAP_PHRASES = [
 
 PERNACCHIO_PHRASES = [
     # Rewritten whole, contemporary and kinkier: the old set read as «battute
-    # da RSA» (Lucy, puppy; vjt «ascolta puppy e lucy», #example 2026-10-12 12:59).
+    # da RSA».
     "{from} guarda il portafoglio crypto di {to}, -94% da aprile, e risponde: PRRRRRRRRT",
     "{from} legge l'hot take di {to} su X, 4 milioni di views e zero ragioni, e spara un PFFFFRRRRRT in quote tweet",
     "{from} sente {to} dire «mi sveglio alle 5 per la mia routine» e replica: BRRRRAAAAP, io alle 5 scoreggio nel sonno",
@@ -575,7 +570,7 @@ PERNACCHIO_PHRASES = [
 
 SCULACCIA_PHRASES = [
     # Rewritten whole, contemporary and kinkier: the old set read as «battute
-    # da RSA» (Lucy, puppy; vjt «ascolta puppy e lucy», #example 2026-10-12 12:59).
+    # da RSA».
     "/me ripassa la safeword con {to}, poi parte il paddle: «conta ad alta voce, e se sbagli si ricomincia da uno»",
     "/me sculaccia {to} col frustino del sex shop, scontrino ancora attaccato al manico",
     "/me lascia sulle chiappe di {to} un livido a forma di emoji con gli occhi a cuore",
@@ -690,7 +685,7 @@ SCULACCIA_PHRASES = [
 
 DOCCIA_PHRASES = [
     # Rewritten whole, contemporary and kinkier: the old set read as «battute
-    # da RSA» (Lucy, puppy; vjt «ascolta puppy e lucy», #example 2026-10-12 12:59).
+    # da RSA».
     "/me ricicla l'ice bucket challenge del 2014 e la rovescia su {to}, nomina tre amici e scappa",
     "/me trascina {to} sotto la doccia emozionale dell'hotel: luci viola, cromoterapia, e nessuno sa come cazzo si spegne",
     "/me infila {to} sotto il rain shower da 40 cm, che a quanto pare esce solo a 4 gradi",
@@ -798,11 +793,11 @@ DOCCIA_PHRASES = [
     "/me annaffia {to} con la doccia aerea dell'irrigazione dei vigneti in Franciacorta, insieme al Pinot nero",
 ]
 
-# !sessua (alias !sessualizza): its own pool (vjt, #example 2026-10-10 14:08:
-# «deve essere un set separato e piu' spinto»). Crude, not graphic.
+# !sessua (alias !sessualizza): its own pool, separate and spicier. Crude,
+# not graphic.
 SESSUA_PHRASES = [
     # Rewritten whole, contemporary and kinkier: the old set read as «battute
-    # da RSA» (Lucy, puppy; vjt «ascolta puppy e lucy», #example 2026-10-12 12:59).
+    # da RSA».
     "/me lega i polsi di {to} alla testiera e sussurra: «la safeword e' \"kubernetes\", tanto nessuno la dice mai volentieri»",
     "/me manda a {to} un vocale di quattro minuti alle 2 di notte: tre di respiro affannato, uno di «dormi?»",
     "/me tira fuori il frustino davanti a {to}: «prima regola del club: si ringrazia dopo ogni colpo»",
@@ -916,11 +911,10 @@ SESSUA_PHRASES = [
 ]
 
 PROT_PHRASES = [
-    # vjt, #example 2026-10-15 23:12: gamebot narrates «{sender} scorreggia
-    # in testa a {target}», 100 lines. Short and dry: the first draft read as
-    # logorrhoeic (puppy's audit, 23:18).
-    # Second pass (puppy, 23:32): too many «scorreggia in testa a», vary the
-    # shapes, keep them punchy, some macabre.
+    # The bot narrates «{sender} scorreggia in testa a {target}», 100 lines.
+    # Short and dry: the first draft read as logorrhoeic.
+    # Second pass: too many «scorreggia in testa a», vary the shapes, keep
+    # them punchy, some macabre.
     "{from} scorreggia in testa a {to}. PROT.",
     "{from} fa una scoreggia nel citofono di {to}: «chi e'?» PROT. «ah sei tu, sali»",
     "{from} fa una scoreggia nella mascherina di {to} e gliela riallaccia con dolcezza",
@@ -1015,7 +1009,7 @@ PROT_PHRASES = [
     "{from} sgancia nella Panda di {to} ad agosto, finestrini chiusi",
     "{from} infila la scorreggia nella busta paga di {to}. E' un aumento",
     "Anche i bersaglieri corrono piu' piano di {to} da {from}",
-    "{from} sgancia su {to}. L'IA di gamebot va in safe mode",
+    "{from} sgancia su {to}. L'IA di {bot} va in safe mode",
     "{from} sgancia su {to} in metro. Linea gialla. Molto gialla",
     "{to} chiede un parere legale. {from} ha l'immunita' diplomatica",
     "{from} sgancia su {to} e gli fa una carezza. Dittatura dolce",
@@ -1024,9 +1018,8 @@ PROT_PHRASES = [
 ]
 
 VOMITO_PHRASES = [
-    # vjt, #example 2026-10-16 12:32, on player's ask: «un centinaio di frasi
-    # molto vomitevoli, tipo vomito con pezzettoni, vomito liquido rancido».
-    # Short and dry like !prot. Five lines from bot's notes (12:34).
+    # A hundred very vomitous lines, chunky and rancid. Short and dry like
+    # !prot.
     "{from} vomita in testa a {to}. Con i pezzettoni.",
     "{from} rigurgita la carbonara di ieri sulle scarpe di {to}",
     "BLEAAARGH. {from} su {to}. Si riconosce ancora il mais",
@@ -1129,8 +1122,8 @@ VOMITO_PHRASES = [
     "{from} vomita su {to}. Poi su se stesso. Poi di nuovo su {to}",
 ]
 
-# vjt, query cifrata 2026-11-20 22:45: «!disagio [target] con un centinaio di
-# frasi disagiate». Only the disagiato is on stage: a bare `!disagio` aims at
+# `!disagio [target]`, a hundred awkward lines. Only the disagiato is on
+# stage: a bare `!disagio` aims at
 # whoever typed it, so a {from} would print the same nick twice.
 DISAGIO_PHRASES = [
     "{to} scalda la pizza di ieri e la mangia in piedi, alla luce del frigo aperto",
@@ -1253,10 +1246,8 @@ DISAGIO_PHRASES = [
     "{to} salta la fermata del bus guardando le storie di chi e' alle Maldive",
     "{to} ha la suoneria della sveglia del 2009. E il telefono pure",
     "{to} da' cinque stelle all'autista che sbaglia indirizzo, per non creare imbarazzo",
-    # tom, #example 2026-11-21 13:32, «aggiungiamo» di vjt.
     "{to} va a un matrimonio ma ha sbagliato giorno e non riconosce nessuno",
-    # vjt, #example 2026-11-21 14:47: «altre frasi disagiate? ma ancora piu'
-    # disagiate».
+    # Even more awkward ones.
     "{to} festeggia il compleanno da solo con una candelina sul Buondi', e canta pure la seconda strofa",
     "{to} dorme sul materasso per terra «stile giapponese» dal 2014. Non e' una scelta stilistica",
     "{to} chiama l'idraulico per un lavandino che non perde, solo per avere qualcuno con cui parlare",
@@ -1315,8 +1306,8 @@ DISAGIO_PHRASES = [
     "{to} si mette il profumo per buttare la spazzatura, caso mai. Incontra solo la spazzatura",
     "{to} ha addestrato l'algoritmo di TikTok a mostrargli solo gente che piange",
     "{to} ha dato un nome al Roomba e gli chiede com'e' andata la giornata. Il Roomba si nasconde sotto il letto",
-    # Lotto zero of example.org, approved by the vote (irc-games#10,
-    # closed 2026-11-25 22:45: at least 3 votes and a balance of +2).
+    # Lotto zero of the voting page, approved by the vote (at least 3 votes
+    # and a balance of +2).
     "{to} è in copia a 340 mail al giorno e destinatario di nessuna",
     "{to} fa il colloquio di uscita dopo undici anni. Gli chiedono in che reparto stava",
     "In ufficio {to} è «quello che sa riavviare la macchinetta». Dopo nove anni è l'unica voce del suo mansionario",
@@ -1378,10 +1369,10 @@ DISAGIO_PHRASES = [
     "Quando a scuola si facevano le squadre, {to} veniva scelto dopo lo zaino che faceva da palo",
     "Il cane di {to} al parco riporta la pallina a un altro signore. Tutte le volte allo stesso",
     "{to} compra al gatto una cuccia da 80 euro. Il gatto dorme nella scatola; nella cuccia, ogni tanto, ci si siede {to}",
-    # Lotto 1 of example.org, 510 by Fable: the vote stalled (11 votes),
-    # so vjt published the 120 a Fable judge marked best, at most 30% of a
-    # theme (2026-12-01). The judge did not tell lotto zero's approved from its
-    # rejected (AUC 0.47): its taste, not the vote's (irc-games#10).
+    # Lotto 1 of the voting page, 510 by Fable: the vote stalled (11 votes),
+    # so the 120 a Fable judge marked best went out, at most 30% of a theme.
+    # The judge did not tell lotto zero's approved from its rejected
+    # (AUC 0.47): its taste, not the vote's.
     "La ex di {to} si sposa. {to} lo scopre dalla lista nozze, inoltrata dalla mamma: «la lavatrice è ancora libera»",
     "Al matrimonio del cugino {to} è al tavolo 14: lui, l'autista del pullman e il prete",
     "L'ex scrive a {to} dopo due anni. {to} si siede prima di aprire. «Ciao, per caso è arrivata lì una mia multa?»",
@@ -1504,66 +1495,58 @@ DISAGIO_PHRASES = [
     "{to} prenota il last minute guardando solo il prezzo. È una settimana a Jesolo. A novembre",
 ]
 
-# The one line a JOIN burst gets instead of a disagio each (vjt 2026-11-22:
-# mass joins, splits or botnets, get a cap and one line first). Nobody is
-# named: the line is for the crowd. Not a command, so not in POOLS.
+# The one line a JOIN burst gets instead of a disagio each (mass joins,
+# splits or botnets get a cap and one line first). Nobody is named: the line
+# is for the crowd. Not a command, so not in POOLS. `{bot}` = LOVE_NICK.
 TROPPO_DISAGIO = [
-    "troppo disagio tutto insieme, gamebot si rifiuta",
+    "troppo disagio tutto insieme, {bot} si rifiuta",
     "entrate in troppi: il disagio si serve uno alla volta, ripassate",
-    "gamebot vede arrivare una folla e chiude il portone del disagio",
+    "{bot} vede arrivare una folla e chiude il portone del disagio",
     "il disagio all'ingrosso non lo facciamo, solo al dettaglio",
-    "troppa gente, troppo disagio: gamebot si chiude in dispensa",
-    "gamebot conta le teste, perde il conto e si rifiuta di disagiare",
+    "troppa gente, troppo disagio: {bot} si chiude in dispensa",
+    "{bot} conta le teste, perde il conto e si rifiuta di disagiare",
     "tutti dentro insieme? il disagio non basta per tutti, tornate piu' tardi",
 ]
 
 # command -> phrase pool. All of them share the target rule and the cooldown.
 POOLS = {"love": PHRASES, "slap": SLAP_PHRASES, "pernacchio": PERNACCHIO_PHRASES,
-         # vjt, #example 2026-10-10 13:51, on player's ask.
          "sculaccia": SCULACCIA_PHRASES,
-         # vjt, #example 2026-10-10 14:01, on tom's ask.
          "doccia": DOCCIA_PHRASES, "sessua": SESSUA_PHRASES,
-         # vjt, #example 2026-10-15 23:12.
          "prot": PROT_PHRASES,
-         # vjt, #example 2026-10-16 12:32, on player's ask.
          "vomito": VOMITO_PHRASES,
-         # vjt, query cifrata 2026-11-20 22:45.
          "disagio": DISAGIO_PHRASES}
-# Commands that a bare call aims at the caller (vjt 2026-11-20: «con !disagio
-# il target è chi manda il comando»). Everything else stays silent when bare.
+# Commands that a bare call aims at the caller (with !disagio the target is
+# whoever sends the command). Everything else stays silent when bare.
 SELF_TARGET = {"disagio"}
-# alias -> command (vjt, #example 2026-10-10 13:40): people type the feminine.
+# alias -> command: people type the feminine.
 ALIASES = {"pernacchia": "pernacchio", "prrr": "pernacchio",
-           # vjt, #example 2026-10-10 14:09.
            "sessualizza": "sessua",
-           # vjt, #example 2026-10-15 23:14; brap is puppy's.
            "scorreggia": "prot", "praaat": "prot", "peto": "prot", "brap": "prot",
-           # vjt, #example 2026-10-16 12:32.
            "vomita": "vomito"}
 
 PRIVMSG_PAT = re.compile(
     r'< :(?P<nick>[^!@\s]+)!\S+\s+PRIVMSG\s+(?P<chan>#\S+)\s+:(?P<text>.*?)$')
 # `!love` then whitespace or end: `!lovely` is not the command. Only the first
-# word is the target, like TOOLS ("!love inverno nucleare" -> inverno).
+# word is the target, like the old bot ("!love inverno nucleare" -> inverno).
 CMD_PAT = re.compile(
     r'^\s*!(?P<cmd>' + '|'.join([*POOLS, *ALIASES]) + r')(?:\s+(?P<to>\S+).*)?\s*$', re.I)
 # mIRC colour codes carry their parameters as plain digits: stripping the
 # \x03 byte alone turns `!sessua ^C4,20^C13,37` into the nick «4,2013,37»
-# (puppy, #example 2026-10-12 14:40). Eat the numbers with the byte, and the
+# Eat the numbers with the byte, and the
 # hex form of \x04 too, before the generic control strip.
 COLOR = re.compile(r'\x03(?:\d{1,2}(?:,\d{1,2})?)?|\x04(?:[0-9a-fA-F]{6}(?:,[0-9a-fA-F]{6})?)?')
 CTRL = re.compile(r'[\x00-\x1f\x7f]')
 # Both shapes reach bot.log: `JOIN #chan` and `JOIN :#chan`.
 JOIN_PAT = re.compile(r'^\S+ < :(?P<nick>[^!@\s]+)!\S+ JOIN :?(?P<chan>#[^\s,]+)')
-# A netsplit QUIT names the two servers (`QUIT :example.org
-# example.org`): whoever leaves that way comes back in the netjoin.
+# A netsplit QUIT names the two servers (`QUIT :hub.example.net
+# leaf.example.net`): whoever leaves that way comes back in the netjoin.
 SPLIT_PAT = re.compile(r'^\S+ < :(?P<nick>[^!@\s]+)!\S+ QUIT :\S+\.\S+ \S+\.\S+\s*$')
 
 
 def same_nick(nick, base):
     """`nick` is `base` or `base` with a collision suffix: bot.py takes
-    `Nick-NNN` on a 433 (gamebot was `gamebot-991` on Azzurra, 2026-11-22),
-    clients add `_`, `` ` `` or digits."""
+    `Nick-NNN` on a 433 (`Bot` becomes `Bot-991`), clients add `_`, `` ` ``
+    or digits."""
     return re.fullmatch(re.escape(base) + r'(?:-\d+|[_`^]*\d*)', nick, re.I) is not None
 
 
@@ -1597,8 +1580,9 @@ def target_of(text):
 def render(phrase, frm, to):
     # str.format substitutes values without re-parsing them, so a `{` in a
     # nick is printed as-is.
-    # Nicks in bold (vjt, #example 2026-10-10 13:44).
-    return phrase.format(**{"from": f"\x02{frm}\x02", "to": f"\x02{to}\x02"})
+    # Nicks in bold; the bot's own name, plain.
+    return phrase.format(**{"from": f"\x02{frm}\x02", "to": f"\x02{to}\x02",
+                            "bot": BOT_NICK})
 
 
 def pick(rng, last=None, pool=PHRASES):
@@ -1611,8 +1595,7 @@ def pick(rng, last=None, pool=PHRASES):
 
 def deal(rng, pool, said, last=None):
     """A line of `pool` not in `said` (and add it): no phrase comes back until
-    the whole pool has been said (vjt, #example 2026-10-12 12:46: «perché
-    propone sempre le stesse frasi?» — the uniform draw repeated a line of 20
+    the whole pool has been said (the uniform draw repeated a line of 20
     twice in four tries). A new round never opens with the last line.
 
     The round is the set of lines said, not a shuffled list, so it can live
@@ -1650,8 +1633,7 @@ def say(chan, text):
 class Love:
     """The per-channel memory: last line time, last phrase, one round per
     command. Rounds and last phrases go to `state` when set: a RAM-only deck
-    reshuffled at the host reboot and four lines came back the same morning
-    (vjt, #example 2026-11-21 13:31)."""
+    reshuffled at a host reboot and four lines came back the same morning."""
 
     def __init__(self, rng=None, cooldown=COOLDOWN_SEC, chans=None, skip=None,
                  only=None, state=STATE, onjoin=None, join_skip=None,
@@ -1764,7 +1746,7 @@ class Love:
             self.last_phrase[f"{key} troppo"] = phrase
             self.last_at[key] = now
             self.save()
-            return chan, phrase
+            return chan, phrase.format(bot=BOT_NICK)
         who = nick.lower()
         if (now < self.quiet_until.get(key, never)
                 or any(same_nick(nick, s) for s in self.join_skip)
@@ -1790,6 +1772,12 @@ class Love:
 
 
 def daemon():
+    if not LOG:
+        sys.exit("LOVE_LOG is required")
+    if FIFO is None:
+        sys.exit("LOVE_FIFO is required ('' to stay mute)")
+    if not CHANNELS:
+        sys.exit("LOVE_CHANS is required")
     love = Love()
     p = subprocess.Popen(["tail", "-F", "-n", "0", LOG],
                          stdout=subprocess.PIPE, text=True, errors="replace")
