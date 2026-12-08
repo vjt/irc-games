@@ -1,4 +1,4 @@
-"""Anteprima dei link generici di gamebot (vjt, #example 2026-10-24 21:47).
+"""Anteprima dei link generici.
 
 Il punto non e' il parser, e' il "safe": niente indirizzi privati, nemmeno
 dietro un redirect, redirect contati, solo HTML, niente byte di controllo
@@ -122,7 +122,7 @@ def test_wrong_scheme_or_port_is_refused_before_any_lookup(monkeypatch, url):
 
 
 def test_crawler_ua_per_host():
-    # reddit da' 429 a facebookexternalhit: ognuno il suo (player 26/10).
+    # reddit da' 429 a facebookexternalhit: ognuno il suo.
     assert yp.crawler_ua("www.Reddit.com") == "Twitterbot/1.0"
     assert yp.crawler_ua("instagram.com") == "facebookexternalhit/1.1"
     assert yp.crawler_ua("notreddit.com") is None
@@ -130,8 +130,8 @@ def test_crawler_ua_per_host():
 
 
 def test_https_offers_alpn_http11(monkeypatch):
-    # Senza ALPN il CDN di WordPress.com da' 403 da host e 200 da casa; con
-    # http/1.1 offerto, 200 anche da host (misurato 2026-11-21, vjt #example).
+    # Senza ALPN il CDN di WordPress.com da' 403 da un server e 200 da casa;
+    # con http/1.1 offerto, 200 anche dal server.
     import ssl
     offered = []
 
@@ -154,7 +154,7 @@ def test_first_link_skips_youtube_and_trims_punctuation():
 
 
 def test_languorino_matches_the_word_not_its_neighbours():
-    assert yp.LANGUORINO_PAT.search("gamebot, avverto un leggero Languorino")
+    assert yp.LANGUORINO_PAT.search("Jeeves, avverto un leggero Languorino")
     assert yp.LANGUORINO_PAT.search("che languorini stasera")
     assert not yp.LANGUORINO_PAT.search("languore")
     assert all(not yp.CONTROL_PAT.search(x) for x in yp.LANGUORINO)
@@ -163,7 +163,8 @@ def test_languorino_matches_the_word_not_its_neighbours():
 def test_languorino_deck_says_every_line_before_repeating():
     yp._languorino_deck.clear()
     first = [yp.next_languorino() for _ in yp.LANGUORINO]
-    assert sorted(first) == sorted(yp.LANGUORINO)
+    assert sorted(first) == sorted(x.format(bot=yp.BOT_NICK) for x in yp.LANGUORINO)
+    assert any(yp.BOT_NICK in x for x in first) and not any("{" in x for x in first)
 
 
 def test_rocher_matches_the_word_and_has_its_own_lines():
@@ -177,7 +178,7 @@ def test_rocher_matches_the_word_and_has_its_own_lines():
 def test_rocher_deck_says_every_line_before_repeating():
     yp._rocher_deck.clear()
     first = [yp.next_rocher() for _ in yp.ROCHER]
-    assert sorted(first) == sorted(yp.ROCHER)
+    assert sorted(first) == sorted(x.format(bot=yp.BOT_NICK) for x in yp.ROCHER)
 
 
 def test_languorino_wins_over_rocher():
@@ -185,11 +186,11 @@ def test_languorino_wins_over_rocher():
     assert line is yp.next_languorino
 
 
-# player, #example 2026-11-08 17:48: un messaggio citato («<nick> testo <<
+# Un messaggio citato («<nick> testo <<
 # risposta») non deve ritirare fuori l'anteprima del link che sta nella
 # citazione: quella l'ha gia' avuta quando e' stato detto la prima volta.
 def test_quoted_link_gets_no_preview():
-    line = "<player> 📸 https://example.org/uploads/x.png (24h) << io non so"
+    line = "<judy> 📸 https://irc.example.com/uploads/x.png (24h) << io non so"
     assert yp.first_link(yp.reply_part(line)) is None
 
 
@@ -209,18 +210,20 @@ def test_unquoted_line_is_untouched():
 
 
 def run_daemon(monkeypatch, tmp_path, lines):
-    """Drive daemon() over a fake log: TOOLS sits on #example, not on #example."""
+    """Drive daemon() over a fake log: the other bot sits on #quiz, not on #lobby."""
     log = tmp_path / "bot.log"
     log.write_text(
-        "00:00:00 < :irc.x 353 gamebot = #example :@gamebot TOOLS\n"
-        "00:00:00 < :irc.x 366 gamebot #example :End of /NAMES list.\n")
+        "00:00:00 < :irc.x 353 gamebot = #quiz :@gamebot OldBot\n"
+        "00:00:00 < :irc.x 366 gamebot #quiz :End of /NAMES list.\n")
 
     class Tail:
         stdout = iter(lines)
 
     said, previewed = [], []
     monkeypatch.setattr(yp, "LOG", str(log))
-    monkeypatch.setattr(yp, "CHANNELS", {"#example", "#example"})
+    monkeypatch.setattr(yp, "FIFO", "")
+    monkeypatch.setattr(yp, "DEFER_TO", "oldbot")
+    monkeypatch.setattr(yp, "CHANNELS", {"#quiz", "#lobby"})
     monkeypatch.setattr(yp.subprocess, "Popen", lambda *a, **k: Tail)
     monkeypatch.setattr(yp, "say", lambda chan, text: said.append(chan))
     monkeypatch.setattr(yp, "generic", lambda chan, *a: previewed.append(chan))
@@ -231,15 +234,29 @@ def run_daemon(monkeypatch, tmp_path, lines):
     return said, previewed
 
 
-def test_youtube_is_left_to_tools_where_it_sits(monkeypatch, tmp_path):
-    """vjt TG 2026-11-19: TOOLS already does YouTube on #example, two lines
-    per link is spam. Links and !yt stay quiet there, everything else not."""
+def test_youtube_is_left_to_the_other_bot_where_it_sits(monkeypatch, tmp_path):
+    """YT_DEFER_TO already does YouTube on #quiz, two lines per link is spam.
+    Links and !yt stay quiet there, everything else not."""
     url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
     said, previewed = run_daemon(monkeypatch, tmp_path, [
-        f"00:00:01 < :a!u@h PRIVMSG #example :{url}\n",
-        "00:00:02 < :a!u@h PRIVMSG #example :!yt rick\n",
-        "00:00:03 < :a!u@h PRIVMSG #example :https://example.org/x\n",
-        f"00:00:04 < :a!u@h PRIVMSG #example :{url}\n",
+        f"00:00:01 < :a!u@h PRIVMSG #quiz :{url}\n",
+        "00:00:02 < :a!u@h PRIVMSG #quiz :!yt rick\n",
+        "00:00:03 < :a!u@h PRIVMSG #quiz :https://example.org/x\n",
+        f"00:00:04 < :a!u@h PRIVMSG #lobby :{url}\n",
     ])
-    assert said == ["#example"]
-    assert previewed == ["#example"]
+    assert said == ["#lobby"]
+    assert previewed == ["#quiz"]
+
+
+def test_daemon_needs_log_fifo_and_channels(monkeypatch):
+    monkeypatch.setattr(yp, "LOG", "")
+    with pytest.raises(SystemExit, match="YT_LOG"):
+        yp.daemon()
+    monkeypatch.setattr(yp, "LOG", "/x.log")
+    monkeypatch.setattr(yp, "FIFO", None)
+    with pytest.raises(SystemExit, match="YT_FIFO"):
+        yp.daemon()
+    monkeypatch.setattr(yp, "FIFO", "")
+    monkeypatch.setattr(yp, "CHANNELS", set())
+    with pytest.raises(SystemExit, match="YT_CHANS"):
+        yp.daemon()

@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""yt_preview — the old TOOLS YouTube line, behind gamebot.
+"""yt_preview — the YouTube line of an older IRC bot, rebuilt as a sidecar.
 
-vjt order (#example, 2026-09-13 11:47): "nuova feature per gamebot: pastando un
-link youtube mostra questo formato ma senza lo short link", with his own sample
-of what the ancient `TOOLS` bot used to print:
+A pasted YouTube link gets the line that bot used to print, without the short
+link:
 
     ►  YouTube  :: San Culamo - ... - Rutto attack :: Time: 1:55 :: Visual: 1.754 :: Like: 18
 
-and, two lines later: "e poi invece se dai !yt bla bla bla / cerca le keyword su
-yt e ritorna il primo risultato".
+and `!yt <keywords>` searches YouTube and returns the first hit.
 
 So two triggers, one renderer:
 
@@ -17,16 +15,14 @@ So two triggers, one renderer:
   * `!yt <keywords>`                  -> first search hit, WITH the link,
     because there is nothing on screen to click otherwise.
 
-Colours are mIRC, from the same order: the arrow white on red, the word
+Colours are mIRC, as the old line had them: the arrow white on red, the word
 YouTube black on white, the rest plain. Written as real 0x03 bytes here —
-never copy them back out of bot.log, the log strips them (see the bot repo's
-`feedback_irc_color_byte_lost_in_log`).
+never copy them back out of bot.log, the log strips them.
 
 Two sources, in this order.
 
-  * The **Data API v3** when a key is configured — vjt's call (#example 11:57,
-    "no usiamo l'api key, poi la registro"), because the page route does not
-    survive the jail: from the host's IP YouTube answers `LOGIN_REQUIRED`
+  * The **Data API v3** when a key is configured, because the page route
+    does not survive a datacenter IP: from there YouTube answers `LOGIN_REQUIRED`
     ("Accedi per confermare di non essere un bot") to the watch page, to
     innertube on WEB/MWEB/ANDROID/IOS/TVHTML5, and to the public Piped and
     Invidious mirrors. Only oembed replies there, and it carries the title
@@ -40,15 +36,14 @@ Two sources, in this order.
 Both degrade field by field (a missing one prints `-`); a source we cannot read
 at all prints nothing rather than a wrong line.
 
-Any OTHER link gets the page title and description (vjt, #example 2026-10-24
-21:47: "il fetch di title e meta description o og:description per i link
-pubblicati? in modo safe, no js at all"; 21:48 on redirects: "followarli ma
-con un limite", "3 o 4"). Safe means, see `page_fetch`:
+Any OTHER link gets the page title and description (meta description or
+og:description), safely, no JS at all, following a few redirects. Safe means,
+see `page_fetch`:
 
   * http/https on 80/443 only, and every address the name resolves to must
     be global — no loopback, RFC1918, link-local (cloud metadata), ULA;
   * the socket connects to the address we checked, not to a second lookup,
-    so a name that resolves public then private (DNS rebinding) gets nowhere;
+    so a name that resolves public then private (DNS rebinding) gets nothing;
   * at most MAX_REDIRECTS hops, each re-checked from scratch;
   * text/html only, LINK_MAX_BYTES read, one wall-clock deadline overall;
   * the HTML is parsed, never run, and every control byte is stripped from
@@ -66,11 +61,19 @@ Usage:
   yt_preview.py --ip <address>       # print the !ip line, send nothing
 
 Env:
-  YT_LOG           bot.log to tail       (default: the bot repo one)
-  YT_FIFO          bot.send to write     ('' disables talking — dry runs mute)
-  YT_CHANS         comma separated list  (default: #example,#example)
+  YT_LOG           bot.log to tail       (required for the daemon)
+  YT_FIFO          bot.send to write     (required for the daemon; '' disables
+                   talking — dry runs mute)
+  YT_CHANS         comma separated list  (required for the daemon)
+  YT_IGNORE        nicks never answered, comma separated (other bots)
   YT_API_KEY       Data API v3 key, or
-  YT_API_KEY_FILE  a file holding it (default /usr/local/etc/app/yt_api_key)
+  YT_API_KEY_FILE  a file holding it (default ~/.config/youtube-api-key)
+  YT_COOLDOWN      seconds between two previews in a channel (default 10)
+  YT_REPEAT        seconds before the same video again (default 600)
+  YT_DEFER_TO      nick of another bot that already answers !ip and YouTube:
+                   where it sits, this one previews only the other links
+                   (default none)
+  YT_NICK          the bot's own name, for the butler lines (default gamebot)
 """
 
 import html.parser
@@ -90,19 +93,18 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-ROOT = Path("/home/user/code/IRC/bot")
-LOG = os.environ.get("YT_LOG", str(ROOT / "bot.log"))
-FIFO = os.environ.get("YT_FIFO", str(ROOT / "bot.send"))
+LOG = os.environ.get("YT_LOG", "").strip()
+FIFO = os.environ.get("YT_FIFO")            # None: not set; '': mute
 CHANNELS = {c.strip() for c in os.environ.get(
-    "YT_CHANS", "#example,#example").split(",") if c.strip()}
-# Nicks gamebot never answers, comma-separated: other bots, whose links would
-# otherwise get his line under their own.
+    "YT_CHANS", "").split(",") if c.strip()}
+BOT_NICK = os.environ.get("YT_NICK", "").strip() or "gamebot"
+# Nicks the bot never answers, comma-separated: other bots, whose links would
+# otherwise get its line under their own.
 IGNORE = {n.strip().lower() for n in os.environ.get(
     "YT_IGNORE", "").split(",") if n.strip()}
 
-# Data API v3 key. vjt's call (#example 2026-09-13 11:57, "no usiamo l'api key,
-# poi la registro") after the scraper turned out to be unusable from the jail:
-# YouTube answers LOGIN_REQUIRED ("prove you are not a bot") to the host's IP on
+# Data API v3 key, after the scraper turned out to be unusable from a
+# datacenter: YouTube answers LOGIN_REQUIRED ("prove you are not a bot") to its IP on
 # the watch page, on innertube for every client, and on the public Piped and
 # Invidious mirrors. The API answers an IP it does not like just fine, because
 # the key is the identity.
@@ -114,7 +116,6 @@ IGNORE = {n.strip().lower() for n in os.environ.get(
 API_KEY = os.environ.get("YT_API_KEY", "")
 if not API_KEY:
     for _p in (os.environ.get("YT_API_KEY_FILE"),
-               "/usr/local/etc/app/yt_api_key",
                str(Path.home() / ".config" / "youtube-api-key")):
         try:
             API_KEY = Path(_p).read_text().strip()
@@ -166,7 +167,7 @@ LINK_MAX_BYTES = 256 * 1024
 # Hosts that give the og: metas only to link-preview crawlers: with a browser
 # UA instagram.com serves an empty shell whose only text is <title>Instagram,
 # reddit.com one whose title is "Reddit". Each wants its own crawler: reddit
-# answers 429 to facebookexternalhit (measured from host, 2026-10-26).
+# answers 429 to facebookexternalhit (measured from a server).
 CRAWLER_UA = {"instagram.com": "facebookexternalhit/1.1",
               "reddit.com": "Twitterbot/1.0"}
 
@@ -182,13 +183,13 @@ TITLE_MAX = 120
 DESC_MAX = 220
 CONTROL_PAT = re.compile(r'[\x00-\x1f\x7f-\x9f]')
 
-# "gamebot, avverto un leggero languorino" (spot Ferrero Rocher, anni '90):
-# la signora lo dice, gamebot provvede. vjt, #example 2026-10-24 21:57.
+# «..., avverto un leggero languorino» (spot Ferrero Rocher, anni '90):
+# la signora lo dice, il maggiordomo provvede. `{bot}` e' YT_NICK.
 LANGUORINO_PAT = re.compile(r'\blanguorin[oi]\b', re.I)
 LANGUORINO_SEC = 5
 LANGUORINO = [
-    "Ci pensa gamebot.",
-    "gamebot porge il vassoio d'argento. Sopra, la piramide dorata.",
+    "Ci pensa {bot}.",
+    "{bot} porge il vassoio d'argento. Sopra, la piramide dorata.",
     "Un leggero languorino, signora? Ho già fermato la Rolls in doppia fila "
     "davanti alla pasticceria.",
     "Signora, i Rocher sono in macchina da stamattina, a temperatura di "
@@ -196,33 +197,33 @@ LANGUORINO = [
     "Quarantotto Rocher in piramide, signora: carta dorata coordinata al "
     "suo tailleur giallo.",
     "Mi permetto di suggerire un Rocher, signora. Anzi, trentadue.",
-    "Il languorino della signora è un ordine, per gamebot.",
+    "Il languorino della signora è un ordine, per {bot}.",
     "Ho lucidato ogni incarto col vapore delle mie lacrime di gioia, signora.",
     "All'ambasciata hanno finito i Rocher, signora. I miei no.",
     "Signora, ho fatto svuotare il guardaroba: adesso lì ci sono solo Rocher.",
     "Avverto anch'io qualcosa, signora: è il suo languorino che riempie "
     "l'abitacolo.",
-    "gamebot si inginocchia sul tappeto persiano e apre lo scrigno. Dentro, "
+    "{bot} si inginocchia sul tappeto persiano e apre lo scrigno. Dentro, "
     "naturalmente, Rocher.",
 ]
 
-# E se la signora il Rocher lo nomina e basta, gamebot c'e' lo stesso: battute
-# sue, non quelle del languorino. vjt, #example 2026-10-30 15:02.
+# E se la signora il Rocher lo nomina e basta, il maggiordomo c'e' lo stesso:
+# battute sue, non quelle del languorino.
 ROCHER_PAT = re.compile(r'\brocher\b', re.I)
 ROCHER = [
-    "Rocher, signora? gamebot l'ha già scartato, senza toccarlo.",
+    "Rocher, signora? {bot} l'ha già scartato, senza toccarlo.",
     "La piramide è pronta, signora: trentasei piani, ascensore escluso.",
     "Signora, il Rocher non si chiede. Si riceve.",
     "Ho fatto rifare gli incarti in oro zecchino, signora. Quelli di serie "
     "erano un filo pacchiani.",
     "Rocher alla destra della signora, nocciola intera rivolta a nord-est.",
-    "gamebot ne tiene sempre uno nel guanto sinistro, signora. Per le emergenze.",
+    "{bot} ne tiene sempre uno nel guanto sinistro, signora. Per le emergenze.",
     "Il Rocher è servito, signora. All'ambasciatore uno solo, come concordato.",
     "Signora, li ho contati due volte e ne manca uno: l'ho assaggiato per "
     "sicurezza.",
-    "gamebot dispone i Rocher sul cruscotto della Rolls, in ordine di luccichio.",
+    "{bot} dispone i Rocher sul cruscotto della Rolls, in ordine di luccichio.",
     "Rocher in arrivo, signora: il pirottino l'ho stirato io.",
-    "La signora ha detto Rocher. gamebot ha già inchiodato in mezzo alla "
+    "La signora ha detto Rocher. {bot} ha già inchiodato in mezzo alla "
     "tangenziale.",
     "Lo scarto io, signora, o preferisce sentire il fruscio?",
 ]
@@ -242,7 +243,7 @@ def _first_json(html, marker, want=None):
       * a non-greedy regex to the first `};` is wrong — the blobs contain `};`
         inside strings — so we count braces and skip string literals;
       * the name appears several times before the assignment does (measured
-        from the jail: first hit at 708 KB, the object with
+        from a datacenter: first hit at 708 KB, the object with
         `videoDetails` only at 1136 KB). So we require `= {` right after the
         name, and with `want` we keep walking until an object that carries
         that key — the page shape differs per datacenter/IP.
@@ -418,7 +419,7 @@ def fmt_time(seconds):
 
 
 def fmt_num(n):
-    # Italian thousands separator, like vjt's sample ("Visual: 1.754").
+    # Italian thousands separator, like the old line ("Visual: 1.754").
     return "-" if n is None else f"{n:,}".replace(",", ".")
 
 
@@ -471,8 +472,8 @@ class _PinnedHTTP(http.client.HTTPConnection):
 class _PinnedHTTPS(http.client.HTTPSConnection):
     def __init__(self, host, ip, port, timeout):
         # A TLS hello with no ALPN smells of a script: WordPress.com's CDN
-        # answers 403 to it from host (200 from home), 200 once http/1.1 is
-        # offered. Measured 2026-11-21.
+        # answers 403 to it from a server (200 from home), 200 once http/1.1 is
+        # offered.
         ctx = ssl.create_default_context()
         ctx.set_alpn_protocols(["http/1.1"])
         super().__init__(host, port, timeout=timeout, context=ctx)
@@ -638,11 +639,11 @@ _rocher_deck = []
 # is resolved (first IPv4 + first IPv6) and each address gets its line.
 IP_BADGE = f"{C}00,03 IP {RESET}"
 IP_SEC = 3
-# Another bot already answering !ip and YouTube (TOOLS on IRCnet): where it
-# sits, gamebot keeps quiet on both and previews only the other links (vjt TG
-# 2026-11-19, #example got two lines per video). Presence is followed from the
-# log (NAMES/JOIN/PART/KICK/QUIT/NICK).
-DEFER_TO = os.environ.get("YT_DEFER_TO", "TOOLS").lower()
+# Another bot already answering !ip and YouTube (YT_DEFER_TO): where it sits,
+# this one keeps quiet on both and previews only the other links (otherwise
+# the channel gets two lines per video). Presence is followed from the log
+# (NAMES/JOIN/PART/KICK/QUIT/NICK).
+DEFER_TO = os.environ.get("YT_DEFER_TO", "").strip().lower()
 GEO_URL = ("http://ip-api.com/json/{ip}?fields=status,country,"
            "regionName,city,timezone,isp,mobile,proxy,hosting")
 
@@ -831,11 +832,11 @@ def _deal(deck, lines):
 
 
 def next_languorino():
-    return _deal(_languorino_deck, LANGUORINO)
+    return _deal(_languorino_deck, LANGUORINO).format(bot=BOT_NICK)
 
 
 def next_rocher():
-    return _deal(_rocher_deck, ROCHER)
+    return _deal(_rocher_deck, ROCHER).format(bot=BOT_NICK)
 
 
 # Languorino first: «un languorino da Rocher» gets the languorino answer, and
@@ -845,8 +846,8 @@ BUTLER = ((LANGUORINO_PAT, next_languorino), (ROCHER_PAT, next_rocher))
 
 def reply_part(text):
     """The reply half of a quote-reply («<nick> quoted << reply»). Links in the
-    quoted half got their preview when first said (player, #example
-    2026-11-08): only links in the reply count."""
+    quoted half got their preview when first said: only links in the reply
+    count."""
     return text.rsplit("<<", 1)[-1]
 
 
@@ -895,6 +896,12 @@ def generic(chan, link, last_chan, last_seen):
 
 
 def daemon():
+    if not LOG:
+        sys.exit("YT_LOG is required")
+    if FIFO is None:
+        sys.exit("YT_FIFO is required ('' to stay mute)")
+    if not CHANNELS:
+        sys.exit("YT_CHANS is required")
     last_chan = {}
     last_video = {}
     last_languorino = {}
@@ -911,7 +918,7 @@ def daemon():
         chan = m.group("chan")
         text = m.group("text")
 
-        # gamebot is a butler everywhere he sits, not only where previews run.
+        # The butler answers everywhere it sits, not only where previews run.
         butler = next((line for pat, line in BUTLER if pat.search(text)), None)
         if butler:
             now = time.time()
