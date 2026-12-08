@@ -1,15 +1,15 @@
 # CaH — regole e casi limite
 
-Cards Against Humanity in italiano dietro a gamebot (`cah.py`, carte in
-`cah_carte.json`). Richiesta di player, via di vjt (staff 2026-10-15).
+Cards Against Humanity in italiano dietro al bot dei giochi (`cah.py`, carte in
+`cah_carte.json`).
 Ogni caso ha un test in `tests/test_cah.py` col numero nel nome.
 
 ## Carte e pack
 
 Ogni carta di `cah_carte.json` ha `testo` e `pack`, le nere anche `pick`
 (quante bianche: i buchi `___`, almeno una). Una carta stringa nuda (il formato
-di prima) vale pack `bot`. I pack si scelgono per canale in `CAH_NETS`
-(`#example:ita+cah42`); senza, valgono `CAH_PACKS` o `ita,cah42`. Un pack
+di prima) vale pack `extra`. I pack si scelgono per canale in `CAH_NETS`
+(`#games:ita+cah42`); senza, valgono `CAH_PACKS` o `ita,cah42`. Un pack
 sconosciuto o un canale senza carte fermano il sidecar all'avvio. Lo stesso
 testo in due pack accesi conta una volta sola. `cah.py scopes` stampa i pack
 risolti di ogni canale.
@@ -18,23 +18,23 @@ risolti di ogni canale.
 |---|---|---|
 | `ita` | [ilario/Cards-Against-Humanity-ITA](https://github.com/ilario/Cards-Against-Humanity-ITA) `cah-ita-originale-federico.tex`: traduzione di Federico, OCR e correzioni di Ilario | CC BY-NC-SA 2.0 IT |
 | `cah42` | stesso repo, `cah-ita-espansione-cah42proj.tex`: carte di [CaH42project](http://cah42project.it) | CC BY-NC-SA 2.0 IT |
-| `bot` | scritte da bot il 2026-10-15 | — |
+| `extra` | scritte per questo repo, spento di default | — |
 
 L'originale inglese e' di Cards Against Humanity LLC, CC BY-NC-SA. Conversione:
-`tools/cah_tex2json.py` (buchi, accenti, `\-`, virgolette, carte vuote e
-doppioni via, piu' le `l` lette `I` dall'OCR).
+uno script `cah_tex2json.py`, fuori da questo repo (buchi, accenti, `\-`,
+virgolette, carte vuote e doppioni via, piu' le `l` lette `I` dall'OCR).
 
 ## Opzioni per canale: vm18 e canali guardati
 
 Dopo i pack, in `CAH_NETS`, opzioni separate da `:` —
-`#example:ita+cah42:vm18=22-9:ops`. Un'opzione sconosciuta ferma il sidecar.
+`#lobby:ita+cah42:vm18=22-9:ops`. Un'opzione sconosciuta ferma il sidecar.
 
 **`vm18=DA-A`** (ore intere, ora di Roma, anche a cavallo della mezzanotte):
 le carte col campo `"vm18": true` in `cah_carte.json` si pescano solo fra
 DA:00 e A:00; fuori, nere e bianche vm18 sono escluse. Il campo viene da una
 etichettatura carta per carta (`yes` e `borderline` = vm18, `no` = niente
 campo), 154 carte su 1255. Attenzione: rigenerare il json con
-`tools/cah_tex2json.py` il campo lo perde; va rimesso. Un canale senza `vm18=` pesca tutto, sempre.
+`cah_tex2json.py` il campo lo perde; va rimesso. Un canale senza `vm18=` pesca tutto, sempre.
 Quando la finestra scatta a partita in corso:
 
 - la mano in corso finisce con le carte che ha (nera e giocate comprese);
@@ -51,18 +51,19 @@ Quando la finestra scatta a partita in corso:
   tavolo aperto (lobby o partita; senza partita, niente), e in coda all'aiuto
   di `!cah`.
 
-**`ops`** — canale guardato. **Regola generale per tutti i giochi su
-`#example`** (player 2026-10-15), in `ircgame.can_control()` perche' gli altri
-giochi la riusino: aprire e chiudere (`!cah`, `!cah start`, `!cah stop`) puo'
-solo
+**`ops`** — canale guardato. **Regola generale per tutti i giochi sui canali
+guardati**, in `ircgame.can_control()` perche' gli altri giochi la riusino:
+aprire e chiudere (`!cah`, `!cah start`, `!cah stop`) puo' solo
 
 1. un chanop (`+o`) del canale, dal NAMES (`@`) e dai `MODE +o/-o`;
-2. un vhost che finisce in `.example.org` (staff., helper., sonic., localop.,
-   void., devel.), senza maiuscole; **non** `example.org` nudo (servizi) ne'
-   `evilexample.org`;
-3. una coppia nick + host-glob di `IRCGAME_TRUST` (nell'rc.d, non nel codice:
-   `'vjt *.example.org, vjt example.org'`): nick senza maiuscole E
-   host con fnmatch. Il Tracker non fa WHOIS, quindi niente controllo 307.
+2. un vhost di staff della rete: finisce in `IRCGAME_STAFF_SUFFIX` (es.
+   `.staff.example.net` per `helper.staff.example.net`), senza maiuscole;
+   **non** il dominio nudo (di solito i servizi) ne' `evilstaff.example.net`.
+   Senza `IRCGAME_STAFF_SUFFIX`, nessun vhost basta;
+3. una coppia nick + host-glob di `IRCGAME_TRUST` o di `IRCGAME_TRUST_FILE`
+   (nella configurazione, non nel codice: `'alice *.example.org, alice
+   2001:db8::42'`): nick senza maiuscole E host con fnmatch. Il Tracker non fa
+   WHOIS, quindi niente controllo 307.
 
 L'host e' quello del prefisso del PRIVMSG. Sedersi, giocare, `!cah stato` &c.
 restano per tutti. Chi non puo' riceve una riga garbata in canale; lo starter
@@ -71,7 +72,7 @@ lo controlla): sul canale grande escono solo le carte, e quelle le filtra vm18.
 
 ## Comandi
 
-Verbi di teeli/irc-cah (il bot che la crew usava su IRCnet), alias italiano
+Verbi di teeli/irc-cah (un bot IRC di CaH che c'era gia'), alias italiano
 accanto. Quelli di tavolo stanno sotto `!cah`, perche' `!start`/`!stop`/`!join`
 nudi li raccolgono gli altri giochi degli stessi canali.
 
@@ -85,12 +86,12 @@ nudi li raccolgono gli altri giochi degli stessi canali.
 | `!cah top` / `classifica` | classifica storica (mani vinte, per rete) |
 | `!cah carte` / `cards` | rimanda la mano in privato |
 | `!cah stato` / `status` | a che punto siamo, chi manca |
-| `pl N [M]` | gioca, in canale, in query (`/msg gamebot pl 3`, nere da due: `pl 3 5`) o in NOTICE al bot (`/notice gamebot pl 3`). Alias muti: `!play` / `!gioco` / `!pick` |
+| `pl N [M]` | gioca, in canale, in query (`/msg <bot> pl 3`, nere da due: `pl 3 5`) o in NOTICE al bot (`/notice <bot> pl 3`). Alias muti: `!play` / `!gioco` / `!pick` |
 | `!vince N` / `!winner` / `!pick` | lo czar sceglie |
 
 In query serve `pl`: un numero nudo lo raccoglie anche sillabah, che sta sullo
 stesso bot; `pl N` invece sillabah lo ignora (in query e in NOTICE). `jo` e `pl`
-nudi (player 2026-10-15) non sono comandi di nessun altro gioco, ma il Trivial
+nudi non sono comandi di nessun altro gioco, ma il Trivial
 (impiccato.py, stessi canali) prende ogni riga di canale come tentativo, con due
 parole di contorno tollerate: a domanda aperta, `pl 3` in canale vale come
 risposta «3». Le giocate in query o in NOTICE non hanno il problema.
@@ -135,7 +136,7 @@ sempre.
 13. **Anonimato**: alla rivelazione l'ordine e' mescolato e i nick non compaiono;
     si vede solo il nick di chi vince, dopo la scelta.
 
-## Modi di canale (bahamut, azzurra/bahamut 9465028)
+## Modi di canale (bahamut)
 
 Il Tracker di `ircgame.py` tiene i modi da `MODE` e dal 324 (all'avvio e al
 JOIN del bot si manda `MODE #chan`), op e voci da NAMES/MODE. Il modo si legge
@@ -147,5 +148,5 @@ cambiare a meta' rivelazione.
 | `+c` | righe con colori/codici rifiutate (404) | su `+c` le righe escono senza codici mIRC (`\x02 \x03 \x0f \x16 \x1d \x1f`). Su un 404 il canale si segna `+c` e le righe con codici degli ultimi 15s escono di nuovo, pulite, una volta |
 | `+u` | i QUIT non arrivano ai non-oper (send.c:890), ne' quelli di chi non puo' parlare | il QUIT non basta: ISON sul timeout (caso 4). PART/KICK/NICK arrivano sempre |
 | `+C` | CTCP al canale rifiutati, ACTION esclusa | CaH non manda CTCP: niente da fare |
-| `+m` / `+M` | parla solo chi ha voce/op (`+M`: o e' registrato; Mike non lo e') | un 404 che resta dopo il ritentativo senza colori mette la partita in muto: mano nulla, niente righe, niente loop. Dopo 60s, se il bot puo' parlare (voce/op o modo tolto) si riprende, se no chiude in silenzio e lo scrive nel log del sidecar |
+| `+m` / `+M` | parla solo chi ha voce/op (`+M`: o e' registrato; il bot non lo e') | un 404 che resta dopo il ritentativo senza colori mette la partita in muto: mano nulla, niente righe, niente loop. Dopo 60s, se il bot puo' parlare (voce/op o modo tolto) si riprende, se no chiude in silenzio e lo scrive nel log del sidecar |
 | `+d +R +j +O +S +i +k +l +U +z +B +s +p` | solo sull'ingresso | ignorati |

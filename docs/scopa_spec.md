@@ -1,8 +1,7 @@
 # Scopa — regole e casi limite
 
-Scopa dietro a gamebot (`scopa.py`), stesso mazzo e stesso motore di
-tavolo della briscola (`docs/briscola_spec.md`). Richiesta di player, #example
-2026-10-20. Domande chiuse da player lo stesso giorno, su #example.
+Scopa dietro al bot dei giochi (`scopa.py`), stesso mazzo e stesso motore di
+tavolo della briscola (`docs/briscola_spec.md`).
 
 ## Mazzo e valori
 
@@ -50,7 +49,7 @@ stampa in canale a fine smazzata, voce per voce.
   smazzata dopo smazzata. Se a fine smazzata piu' giocatori (o coppie) sono alla
   soglia o oltre, vince il piu' alto; pari in testa = un'altra smazzata.
 - Niente «al meglio di N»: la scopa e' sempre a punti, la serie e' roba della
-  briscola (player 2026-10-20). Qualunque altro argomento: riga d'uso.
+  briscola. Qualunque altro argomento: riga d'uso.
 
 ## Comandi
 

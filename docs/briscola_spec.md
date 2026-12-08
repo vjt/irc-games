@@ -1,8 +1,7 @@
 # Briscola — regole e casi limite
 
-Briscola dietro a gamebot (`briscola.py`, stesso sidecar degli altri
-giochi). Richiesta di player, staff 2026-10-20; domande chiuse su #example lo
-stesso giorno. Ogni caso limite ha un test in
+Briscola dietro al bot dei giochi (`briscola.py`, stesso sidecar degli altri
+giochi). Ogni caso limite ha un test in
 `tests/test_briscola.py` col numero nel nome.
 
 ## Mazzo e punti
@@ -28,7 +27,7 @@ Totale 120. Vince chi fa **piu' di 60**; 60 pari e' patta.
   non giocano mai uno dopo l'altro. I punti sono di coppia.
 - **3**: ognuno per se'. Si scopre prima la briscola dal mazzo intero, poi si
   toglie il **2 di coppe** (il **2 di denari** se coppe e' briscola: le briscole
-  restano sempre 10, player 2026-10-20), poi si distribuisce. 39 carte, 3 a
+  restano sempre 10), poi si distribuisce. 39 carte, 3 a
   testa, 30 da pescare = 10 giri. Vince chi fa piu' punti (su 120); parita' in testa = patta.
 - **5+**: il tavolo si chiude a 4, il `jo` del quinto e' rifiutato con una riga.
   Niente panchina: alla partita dopo rientra da solo con `jo`.
@@ -75,7 +74,7 @@ li raccolgono gli altri giochi.
 - **In query**: la mano numerata dopo ogni pesca (una riga sotto i 400 byte),
   es. `Mano: 1) Asso di spade  2) Re di coppe  3) 7 di denari — briscola: coppe`.
 - Uscita dalla coda col freno di `ircgame.Outbox`, come CaH.
-- Righe pulite: nessuna bestemmia, il gioco gira anche su `#example`.
+- Righe pulite: nessuna bestemmia, il gioco gira anche su canali pubblici.
 
 ## Casi limite
 
@@ -97,14 +96,14 @@ li raccolgono gli altri giochi.
    `briscola_state.json` con la classifica.
 8. **Modi di canale**: stessa tabella di CaH (`+c`, `+u`, `+m/+M`).
 
-## Deciso (player 2026-10-20)
+## Deciso
 
 - In 3 si gioca, senza un 2. Il quinto: rifiutato, niente panchina.
 - Partita secca o al meglio di N dispari, a comando.
 - I punti restano a mente, il conto esce in coda alla partita.
-- **Carte passate in query fra compagni** (player 2026-10-20): non si possono
+- **Carte passate in query fra compagni**: non si possono
   impedire, nessun bot vede le query fra due nick. Come i segni al tavolo vero:
   si gioca con chi ci si fida.
-- **Canali**: `#example` e `#example` (con `ops`). Su `#example` Mike non c'e'.
-- **Scopa** in perimetro (player 2026-10-20): spec sua dopo questa, stesso
+- **Canali**: quelli di `BRISCOLA_NETS`; sui canali pubblici con `ops`.
+- **Scopa** in perimetro: spec sua dopo questa, stesso
   mazzo e stesso motore di tavolo.
