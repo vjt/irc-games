@@ -1,47 +1,44 @@
 #!/usr/bin/env python3
-"""cena_counter — crew dinner poll sidecar ("cenastat").
+"""cena_counter — dinner poll sidecar ("cenastat").
 
-Same shape as firma_counter.py: tail bot.log, match a chan command, keep
+Same shape as the other counters: tail bot.log, match a chan command, keep
 state, re-render a public json that a static page polls.
 
-Semantics (vjt's brief, #example 2026-08-05 22:23):
+Semantics:
 
   * `!cena <citta> [data][, data...]` casts a vote. A nick MAY change its
-    mind: the LAST vote replaces the previous one entirely. This is the one
-    difference from the petition, where every `!firma` accumulates.
-  * Multiple dates in one vote are allowed (alk, same evening: "il coso per
-    selezionare la data a scelte multiple"). They are alternatives the voter
-    is OK with, so the whole set is replaced by the next vote — "last wins"
-    still holds, it just wins over a set rather than a scalar.
+    mind: the LAST vote replaces the previous one entirely.
+  * Multiple dates in one vote are allowed (a multiple-choice date picker).
+    They are alternatives the voter is OK with, so the whole set is replaced
+    by the next vote — "last wins" still holds, it just wins over a set
+    rather than a scalar.
   * Dates are split on COMMAS, never on whitespace. The very first real vote
     was `!cena roma 11 settembre`, and splitting on spaces turned one date
     into two bogus ones ("11" and "settembre"). People write dates the way
     they speak them, so a date is free text and only a comma starts a new
     alternative. The city stays the first whitespace-delimited token —
     multi-word cities go hyphenated.
-  * `!pranzo` is the same poll with the meal as a third voted dimension
-    (vjt, 22:31 "vai anche con !pranzo"; alk's argument was that a lunch lets
-    people go home the same evening instead of hunting for a bed). One nick
-    still holds ONE vote — city, dates and meal travel together and are all
-    replaced at once.
+  * `!pranzo` is the same poll with the meal as a third voted dimension (a
+    lunch lets people go home the same evening instead of hunting for a
+    bed). One nick still holds ONE vote — city, dates and meal travel
+    together and are all replaced at once.
   * Bare `!cena`/`!pranzo` asks for the standings and gets ONE line back in
     channel. A vote itself is silent: the page is the feedback surface, and
     an ack per vote would spam a busy channel.
-  * `!sicisono [+N]` is a SECOND, independent dimension (vjt, #example
-    2026-08-25 14:45): the poll asks where people would like to go, this
-    asks who is actually coming. The two do not gate each other — you can
-    confirm without ever having voted, and voting is not a confirmation.
-    `N` counts the people you bring along (vjt: "+ 2 bambini + 1 neonato"),
-    so one nick contributes 1 + N heads. `!nonvengo` retracts. Unlike a
-    vote, a confirmation DOES get an ack: it is a commitment someone else
-    books a table on, and silence there reads as "did it take?".
+  * `!sicisono [+N]` is a SECOND, independent dimension: the poll asks where
+    people would like to go, this asks who is actually coming. The two do
+    not gate each other — you can confirm without ever having voted, and
+    voting is not a confirmation. `N` counts the people you bring along
+    ("+ 2 bambini + 1 neonato"), so one nick contributes 1 + N heads.
+    `!nonvengo` retracts. Unlike a vote, a confirmation DOES get an ack: it
+    is a commitment someone else books a table on, and silence there reads
+    as "did it take?".
   * `!confermati` prints the confirmed list and the head count.
 
-Two files, split by write pattern (same reasoning as firma_counter):
+Two files, split by write pattern:
 
-  * PRIVATE state (STATE)  — canonical, repo dir, gitignored.
-  * PUBLIC json  (OUT_JSON) — projection, in the Syncthing'd static dir ->
-    example.org/t/cena/cena.json, which the page fetches.
+  * PRIVATE state (STATE)  — canonical.
+  * PUBLIC json  (OUT_JSON) — projection, which the page fetches.
 
 Nick is the only identifier stored. NEVER host/ident/ip.
 
@@ -50,29 +47,42 @@ CLI:
   cena_counter.py list       print current standings (from public json)
   cena_counter.py backfill   (re)build state from bot.log history, no daemon
 
-Env overrides (so a dry run cannot publish or speak):
-  CENA_OUT    path of the public cena.json
-  CENA_STATE  path of the private state json
+Env (the daemon and backfill need the first five):
+  CENA_LOG    bot log to tail
   CENA_FIFO   path of the bot FIFO ('' disables talking)
+  CENA_STATE  path of the private state json
+  CENA_OUT    path of the public cena.json
+  CENA_CHANS  comma-separated channels the poll listens in
+  CENA_TITLE  the poll's title on the page (default "Cena")
+  CENA_EVENT  JSON object, the decided event: date, meal, city, location,
+              time, url, all optional. `{}` or unset: still voting
+  CENA_PAGE   the page that renders CENA_OUT, appended to every reply
+              (default none)
+  CENA_LINKS  JSON, venue links per city: {"firenze": [["label", "url"], ...]}
+  CENA_BRIDGE_NICKS  comma-separated relay bots that post "<nick> message"
+  CENA_NICK_ALIASES  `alias=nick,...`: one vote per person, not per nick
 """
 import json, os, re, subprocess, sys, time
 from pathlib import Path
 
-REPO = Path("/home/user/code/IRC/bot")
-# Overridable since the sidecar moved into the jail on host behind
-# gamebot (vjt, 2026-09-10): there the bot log is /var/log/app/gamebot.log.
-LOG = os.environ.get("CENA_LOG", str(REPO / "bot.log"))
+import ircgame
 
-STATE = Path(os.environ.get("CENA_STATE", str(REPO / "cena_state.json")))
-OUT_JSON = Path(os.environ.get("CENA_OUT", "/srv/www/t/cena/cena.json"))
+
+def _path(name):
+    value = os.environ.get(name, "").strip()
+    return Path(value) if value else None
+
+
+LOG = os.environ.get("CENA_LOG", "").strip()
+STATE = _path("CENA_STATE")
+OUT_JSON = _path("CENA_OUT")
 # '' disables the channel reply entirely (dry runs must stay mute).
-FIFO = os.environ.get("CENA_FIFO", str(REPO / "bot.send"))
+FIFO = os.environ.get("CENA_FIFO")
 
-# Which channels the poll listens in. Overridable because the same sidecar now
-# runs a SECOND, independent poll for the it-opers dinner (vjt, #example
-# 2026-09-06 00:09-00:10): different channel, different state, different page.
+# Which channels the poll listens in. The same sidecar can run several
+# independent polls: different channel, different state, different page.
 POLL_CHANS = {c.strip().casefold()
-              for c in os.environ.get("CENA_CHANS", "#example,#example").split(",")
+              for c in os.environ.get("CENA_CHANS", "").split(",")
               if c.strip()}
 
 # Line must START with the command so meta-chatter mentioning it can't vote.
@@ -94,8 +104,8 @@ CONFTYPO_PAT = re.compile(r'^!\s*(?:sicisono|nonvengo|confermati)\S',
                           re.IGNORECASE)
 # `!sicisono -2`, `!sicisono +100`, `!sicisono due`: spaced correctly, but the
 # argument is not a head count, so CONFIRM_PAT drops it and the line dies mute
-# — which reads as "the bot ate my confirmation" (peluche found it by fuzzing,
-# #example 2026-08-25). It needs its OWN message: the `!cenabologna` advice
+# — which reads as "the bot ate my confirmation" (found by fuzzing). It
+# needs its OWN message: the `!cenabologna` advice
 # ("add spaces") is wrong here, the spaces are already there. Valid forms are
 # consumed earlier, so anything reaching this pattern is malformed by
 # construction.
@@ -106,46 +116,30 @@ CITY_MAX = 24        # a city name, not an essay
 DATE_MAX = 32        # free text: "sabato 13 settembre" must fit whole
 MAX_DATES = 6        # Doodle-style alternatives, bounded so one vote can't flood
 MAX_EXTRA = 20       # you are bringing family, not a coach party
-TITLE = os.environ.get("CENA_TITLE", "Pranzo della crew")
+TITLE = os.environ.get("CENA_TITLE", "").strip() or "Cena"
 
 # The decided event. Poll and confirmations stay data; this is the ruling that
-# closed the poll (vjt, #example 2026-08-25 14:46: "la data confermata e' il 12
-# a pranzo"). It lives here so page and channel quote the SAME source, and the
-# venue lands the moment alk names it.
-# A second instance runs an OPEN poll, so the decided event must be settable
-# to nothing: CENA_EVENT is a JSON object, and `{}` means "still voting" —
-# event_confirmed() reads the date and the standings stay live.
-EVENT = json.loads(os.environ["CENA_EVENT"]) if os.environ.get("CENA_EVENT") else {
-    "date": "sabato 12 settembre",
-    "meal": "pranzo",
-    "city": "Bologna",
-    # The venue's own name, off its <title>, not the label it was proposed under:
-    # alk pitched it as "Laguna Lakeside Reserve" (#example 2026-09-06 23:44, vjt
-    # "questa e' una bomba", peluche "prenotate li' stop"), superseding Vecchia
-    # Roma. vjt 2026-09-08 23:06 "cambia cambia" once the booking URL showed the
-    # real insegna. Supersedes Vecchia Roma (2026-09-06 23:36).
-    "location": "La Cucina sul Lago",
-    # Booked, and the hour is now a fact rather than an intention: vjt, #example
-    # 2026-09-08 23:03 "il posto ristorante con piscina e' prenotato alle 13 da
-    # alk" + "prenotato ore 13 va messo sulla pagina". The URL is the one he
-    # posted in the same breath.
-    "time": "13:00",
-    "url": "https://example.org/",
-}
+# closed the poll. It lives in one place so page and channel quote the SAME
+# source, and the venue lands the moment someone names it.
+# An OPEN poll has no decided event: CENA_EVENT is a JSON object, and `{}` (or
+# nothing) means "still voting" — event_confirmed() reads the date and the
+# standings stay live.
+EVENT = json.loads(os.environ["CENA_EVENT"]) if os.environ.get("CENA_EVENT") else {}
 
 # The page that renders OUT_JSON. Every reply carries it: the channel line is a
-# summary, the page is the whole thing (per-nick list, dates, venue).
-# `/t/pranzo/` is an nginx alias of `/t/cena/` — the same page under both names
-# (vjt, #example 2026-09-10: "metti /pranzo come alias di /cena e usa /pranzo nel
-# messaggio del sidecar"). The meal is a voted dimension, and the crew keeps
-# landing on lunch, so the advertised URL says so; the old one still resolves.
-PAGE = os.environ.get("CENA_PAGE", "https://example.org/t/pranzo/")
+# summary, the page is the whole thing (per-nick list, dates, venue). None set:
+# the replies end without a link.
+PAGE = os.environ.get("CENA_PAGE", "").strip()
 
-# Venue links per city (vjt, staff 2026-09-06: "se trovi url metti
-# url"; player supplied them a minute later). A CITY, not a nick, is what a
+
+def _page(sep):
+    return f"{sep}{PAGE}" if PAGE else ""
+
+
+# Venue links per city. A CITY, not a nick, is what a
 # link hangs off: two people voting Firenze are voting for the same shortlist.
 # Config rather than chat input on purpose — a URL typed into `!cena` would be
-# a stranger's link rendered on a page I host, and the city token is capped at
+# a stranger's link rendered on a page we host, and the city token is capped at
 # 24 chars precisely so votes stay names.
 #   CENA_LINKS={"firenze": [["Ristorante", "https://..."], ...]}
 # Keys are compared casefolded, same as the tally.
@@ -166,13 +160,11 @@ PRIVMSG_PAT = re.compile(
     re.MULTILINE,
 )
 
-# Telegram bridges relay as "<tgnick> message" from a shared bridge nick.
-BRIDGE_NICKS = {"Trillian", "player"}
+# Relay bridges (Telegram & co) post as "<nick> message" from a shared nick.
+BRIDGE_NICKS = {n.strip() for n in os.environ.get("CENA_BRIDGE_NICKS", "").split(",") if n.strip()}
 BRIDGE_PREFIX_PAT = re.compile(r'^<([^>\s]+)>\s?(.*)$', re.DOTALL)
 
-NICK_ALIASES = {
-    "vjt`afk": "vjt", "vjt`zzz": "vjt", "vjt42": "vjt", "vjt_": "vjt",
-}
+NICK_ALIASES = ircgame.nick_aliases("CENA_NICK_ALIASES")
 
 
 def canon_nick(n):
@@ -269,7 +261,7 @@ def event_phrase():
 
     Every EVENT field is optional: a poll with nothing decided carries `{}`,
     and reaching into it with [] crashed the daemon the first time someone
-    confirmed on the it-opers poll (vjt, 00:19). Missing pieces drop out of
+    confirmed on an open poll. Missing pieces drop out of
     the sentence instead of taking the line down with them.
     """
     if not event_confirmed():
@@ -278,8 +270,8 @@ def event_phrase():
     if EVENT.get("meal"):
         parts.append(f"a {EVENT['meal']}")
     # The booked hour, once there is one: "a pranzo" is when we eat, "alle 13"
-    # is when the table is held. Optional like every other piece — the it-opers
-    # instance has no booking and must not print a dangling "alle".
+    # is when the table is held. Optional like every other piece — an open
+    # poll has no booking and must not print a dangling "alle".
     if EVENT.get("time"):
         parts.append(f"alle {EVENT['time']}")
     return " ".join(parts)
@@ -291,12 +283,12 @@ def confirmed_line(confirmed):
         ev += f", {EVENT['city']}"
     if not confirmed:
         return (f"Nessun confermato per {ev}. `!sicisono` (o `!sicisono +2` "
-                f"se porti gente) per metterti nella lista. {PAGE}")
+                f"se porti gente) per metterti nella lista.{_page(' ')}")
     who = ", ".join(c["nick"] + (f" +{c['extra']}" if c["extra"] else "")
                     for c in confirmed_list(confirmed))
     n, h = len(confirmed), heads(confirmed)
     loc = EVENT.get("location") or "location da confermare"
-    return f"✅ {h} a tavola ({n} nick) — {who} | {ev} — {loc} | {PAGE}"
+    return f"✅ {h} a tavola ({n} nick) — {who} | {ev} — {loc}{_page(' | ')}"
 
 
 def save(data):
@@ -311,8 +303,8 @@ def save(data):
     doc = {
         "title": TITLE,
         # An event with no date is not an event: publishing `{}` made the page
-        # render its CONFIRMED banner as "undefined a undefined" (vjt saw it on
-        # the it-opers poll the minute it went up). null says "still voting".
+        # render its CONFIRMED banner as "undefined a undefined" (seen on an
+        # open poll the minute it went up). null says "still voting".
         "event": EVENT if event_confirmed() else None,
         "count": len(votes),
         "cities": tally(votes),
@@ -328,7 +320,7 @@ def save(data):
 def standings_line(votes, confirmed=None):
     if not votes:
         return ("Nessun voto. `!cena <citta> [data, data]` "
-                f"(o `!pranzo`) per aprire le danze. {PAGE}")
+                f"(o `!pranzo`) per aprire le danze.{_page(' ')}")
     cities = ", ".join(f"{e['city']} {e['count']}" for e in tally(votes)[:5])
     dates = date_tally(votes)[:3]
     meals = ", ".join(f"{m['meal']} {m['count']}" for m in meal_tally(votes)
@@ -342,7 +334,7 @@ def standings_line(votes, confirmed=None):
     # people already type, or they keep reading the standings as undecided.
     if confirmed:
         out += f" | confermati {heads(confirmed)} a tavola, `!confermati`"
-    return out + f" | {PAGE}"
+    return out + _page(" | ")
 
 
 def say(chan, text):
@@ -426,7 +418,7 @@ def process(line, data, ts=None, talk=False):
     if not args:
         # Once the date is decided the standings are trivia: bare `!cena` is
         # people asking "who is coming", so give them the same answer
-        # `!confermati` gives (vjt, #example 2026-08-25 21:40).
+        # `!confermati` gives.
         if talk:
             say(chan, confirmed_line(conf) if event_confirmed()
                 else standings_line(data["votes"], conf))
@@ -451,11 +443,10 @@ def process(line, data, ts=None, talk=False):
     data["votes"][key] = {
         "nick": head, "city": city, "dates": dates, "meal": meal, "ts": ts_i,
     }
-    # A valid vote used to return in silence, so it read as swallowed: CYbER
-    # typed one that parsed wrong and got nothing back, player hit the same
-    # wall and said "non va un cazzo" (staff 2026-09-09). Echo what
+    # A valid vote used to return in silence, so it read as swallowed: one that
+    # parsed wrong got nothing back, and "non va un cazzo" followed. Echo what
     # was actually stored — that is what makes a misparse visible — then the
-    # usual summary (vjt, DM 21:44).
+    # usual summary.
     if talk:
         say(chan, f"Scelta registrata, {head}: {city}"
                   + (f" — {', '.join(dates)}" if dates else "")
@@ -513,13 +504,28 @@ def daemon():
             save(data)
 
 
+def require():
+    """The daemon and backfill have no defaults: every path and channel
+    belongs to the deployment."""
+    for name, value in (("CENA_LOG", LOG), ("CENA_STATE", STATE),
+                        ("CENA_OUT", OUT_JSON), ("CENA_CHANS", POLL_CHANS)):
+        if not value:
+            sys.exit(f"{name} is required")
+    if FIFO is None:
+        sys.exit("CENA_FIFO is required ('' to stay mute)")
+
+
 def main():
     arg = sys.argv[1] if len(sys.argv) > 1 else None
     if arg == "list":
+        if not OUT_JSON:
+            sys.exit("CENA_OUT is required")
         list_cmd()
     elif arg == "backfill":
+        require()
         backfill(load())
     else:
+        require()
         daemon()
 
 
