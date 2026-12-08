@@ -27,7 +27,18 @@ tom handing @ to ig0r is exactly how the channel was lost. To op someone new,
 put their mask in GUARD_MASKS. The +R list (IRCnet's reop-when-opless) can
 be changed only by a protected mask: anyone else's edit is reverted, since
 the first thing a taker does is wipe it.
-Ops found already in place when a bot joins are left alone: no mass deop.
+Ops found already in place when a bot joins are left alone outside bitch
+mode. On a bitch channel they are checked after the WHO (below): whoever
+got @ while the guardians were away loses it. A non-protected user who
+sets a mode there holds an op he should not have: he is deopped, and the
+modes that lock the guardians out (+b on a protected mask, +k, +i, +l)
+are reverted.
+
+Masks come from prefixed lines, and a nick that only shows up in NAMES
+carries none: whoever holds a nick now may not be who held it when the
+bot last saw it. So a NAMES nick the bot has not been watching all along
+loses its old mask, and every join is followed by a WHO whose replies say
+who is who; the ops and the bitch checks of a join wait for its end.
 
 Env:
   GUARD_LOG    comma list of bot logs
@@ -95,6 +106,12 @@ def protected(mask):
     return mask is not None and any(fnmatch.fnmatchcase(mask, m) for m in MASKS)
 
 
+def irc_match(pattern, text):
+    """IRC glob: only * and ? are special, `[` is a plain nick character."""
+    rx = "".join(".*" if c == "*" else "." if c == "?" else re.escape(c) for c in pattern)
+    return re.fullmatch(rx, text, re.DOTALL) is not None
+
+
 def split_args(args):
     if args is None:
         return []
@@ -112,6 +129,7 @@ class Guard:
         self.world, self.fifo = world, fifo
         self.me = None
         self.chans = {}         # chan -> {nick_cf: is_op}
+        world.guards.append(self)
 
     def op(self, chan):
         return bool(self.me) and self.chans.get(chan, {}).get(self.me.casefold(), False)
@@ -134,22 +152,34 @@ class Guard:
             batch = args[i:i + MODES_PER_LINE]
             self.send(f"RAW:guard MODE {chan} {sign}{letter * len(batch)} {' '.join(batch)}", out)
 
-    def bitch(self, chan, nick, user_actor, foreign_ops, r_changes, out):
+    def bitch(self, chan, nick, user_actor, foreign_ops, r_changes, lockout,
+              punished, out):
         """Take back every op given to an outsider, the op of an outsider who
-        gave it, and +R edits that did not come from a protected mask."""
+        set any mode at all (he should not hold one), +R edits and lockout
+        modes that did not come from a protected mask."""
         if chan not in BITCH or not self.op(chan):
             return
         deop = list(dict.fromkeys(foreign_ops))
-        if deop and user_actor and nick.casefold() in self.chans.get(chan, {}) \
+        if user_actor and nick.casefold() in self.chans.get(chan, {}) \
                 and nick not in deop:
             deop.append(nick)
         if deop:
             self.modes(chan, "-", "o", deop, out)
-            if user_actor:
-                self.punish(chan, nick, out)
-        if r_changes and user_actor:
+        if user_actor:
             for sign, mask in r_changes:
                 self.send(f"RAW:guard MODE {chan} {'-' if sign == '+' else '+'}R {mask}", out)
+            for letter, arg in lockout:
+                self.send(f"RAW:guard MODE {chan} -{letter}{' ' + arg if arg else ''}", out)
+        if user_actor and not punished and (foreign_ops or lockout):
+            self.punish(chan, nick, out)
+
+    def sweep(self, chan, out):
+        """After a WHO on a bitch channel: nobody outside the masks keeps @."""
+        if chan not in BITCH or not self.op(chan):
+            return
+        deop = [self.world.nicks.get(n, n) for n, is_op in self.chans[chan].items()
+                if is_op and n != self.me.casefold() and not self.world.trusted(n)]
+        self.modes(chan, "-", "o", deop, out)
 
     def punish(self, chan, actor, out):
         if self.op(chan) and actor.casefold() in self.chans.get(chan, {}):
@@ -166,10 +196,23 @@ class Guard:
             chan = a[2].casefold()
             for n in a[3].split():
                 bare = n.lstrip("@+")
+                if not self.world.watched(bare.casefold()):
+                    self.world.masks.pop(bare.casefold(), None)
                 self.chans.setdefault(chan, {})[bare.casefold()] = n.startswith("@")
                 self.world.nicks.setdefault(bare.casefold(), bare)
         elif cmd == "366" and len(a) >= 2:
-            self.op_vjt(a[1].casefold(), out)
+            self.send(f"RAW:guard WHO {a[1]}", out)
+        elif cmd == "352" and len(a) >= 7:
+            chan, n = a[1].casefold(), a[5]
+            self.world.masks[n.casefold()] = norm(f"{a[2]}@{a[3]}")
+            self.world.nicks[n.casefold()] = n
+            if chan in self.chans:
+                self.chans[chan][n.casefold()] = "@" in a[6]
+        elif cmd == "315" and len(a) >= 2:
+            chan = a[1].casefold()
+            if chan in self.chans:
+                self.op_vjt(chan, out)
+                self.sweep(chan, out)
         elif cmd == "JOIN" and a:
             chan = a[0].casefold()
             if self.me and cf == self.me.casefold():
@@ -203,17 +246,25 @@ class Guard:
             chan = a[0].casefold()
             members = self.chans.setdefault(chan, {})
             sign, args, deopped, opped_me = "+", a[2:], [], False
-            foreign_ops, r_changes = [], []
+            foreign_ops, r_changes, lockout = [], [], []
             for c in a[1]:
                 if c in "+-":
                     sign = c
                     continue
+                if c == "i" and sign == "+":
+                    lockout.append(("i", None))
                 if c not in ARG_MODES and not (c == "l" and sign == "+"):
                     continue
                 arg = args.pop(0) if args else None
                 if c == "R" and arg is not None:
                     r_changes.append((sign, arg))
                     continue
+                if sign == "+" and c == "l":
+                    lockout.append(("l", None))
+                if sign == "+" and c == "k":
+                    lockout.append(("k", arg))
+                if sign == "+" and c == "b" and arg and self.world.bans_protected(arg):
+                    lockout.append(("b", arg))
                 if c != "o" or arg is None:
                     continue
                 members[arg.casefold()] = sign == "+"
@@ -224,11 +275,13 @@ class Guard:
                 elif sign == "+" and not self.world.trusted(arg.casefold()):
                     foreign_ops.append(arg)
             # vjt deopping himself (or a guardian doing it) stays deopped.
-            if deopped and user_actor:
+            punished = bool(deopped and user_actor)
+            if punished:
                 self.punish(chan, nick, out)
-            if (deopped and user_actor) or opped_me:
+            if punished or opped_me:
                 self.op_vjt(chan, out)
-            self.bitch(chan, nick, user_actor, foreign_ops, r_changes, out)
+            self.bitch(chan, nick, user_actor, foreign_ops, r_changes, lockout,
+                       punished, out)
 
 
 class World:
@@ -237,6 +290,22 @@ class World:
     def __init__(self):
         self.masks = {}         # nick_cf -> normalized user@host
         self.nicks = {}         # nick_cf -> nick as spelled
+        self.guards = []
+
+    def watched(self, nick_cf):
+        """Sitting in a channel of some guard: its NICKs and QUITs were seen."""
+        return any(nick_cf in members for guard in self.guards
+                   for members in guard.chans.values())
+
+    def bans_protected(self, ban):
+        """Whether `ban` hits a protected nick the bots know (here or gone)."""
+        ban = ban.casefold()
+        for n, mask in self.masks.items():
+            if protected(mask):
+                user, _, host = mask.partition("@")
+                if any(irc_match(ban, f"{n}!{u}@{host}") for u in (user, "~" + user)):
+                    return True
+        return False
 
     def trusted_mask(self, mask):
         return protected(norm(mask))
@@ -296,6 +365,11 @@ def main():
                     feed(world, guard, line, None)
         except FileNotFoundError:
             pass
+    # What happened while nobody was watching: ask again, the WHO ends run
+    # the same checks as a join.
+    for guard in guards.values():
+        for chan in guard.chans:
+            write(guard.fifo, f"RAW:guard WHO {chan}")
     p = subprocess.Popen(["tail", "-F", "-n", "0", *LOGS],
                          stdout=subprocess.PIPE, text=True, errors="replace")
     guard = guards[LOGS[0]]

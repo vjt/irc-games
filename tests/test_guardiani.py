@@ -243,10 +243,12 @@ def test_grappa_chat_lookalikes_are_outsiders():
         assert run(w, gd, L(src, "JOIN #c")) == []
 
 
-def test_bitch_outsider_opping_vjt_is_fine(monkeypatch):
+def test_bitch_outsider_opping_vjt_keeps_vjt_loses_own_op(monkeypatch):
+    # An outsider holding @ on a bitch channel should not have it, whatever
+    # he does with it.
     w, gd = bitch_setup(monkeypatch)
     run(w, gd, L(VJT, "JOIN #c"))
-    assert run(w, gd, L(EVIL, "MODE #c +o vjt")) == []
+    assert run(w, gd, L(EVIL, "MODE #c +o vjt")) == ["RAW:guard MODE #c -o pippo"]
 
 
 def test_bitch_server_op_reverted(monkeypatch):
@@ -271,7 +273,8 @@ def test_bitch_batches_three_per_line(monkeypatch):
 def test_bitch_r_edit_reverted(monkeypatch):
     w, gd = bitch_setup(monkeypatch)
     out = run(w, gd, L(EVIL, "MODE #c -R+R *!*@buono *!*@cattivo"))
-    assert out == ["RAW:guard MODE #c +R *!*@buono", "RAW:guard MODE #c -R *!*@cattivo"]
+    assert out == ["RAW:guard MODE #c -o pippo",
+                   "RAW:guard MODE #c +R *!*@buono", "RAW:guard MODE #c -R *!*@cattivo"]
 
 
 def test_bitch_r_edit_by_vjt_stays(monkeypatch):
@@ -284,3 +287,140 @@ def test_bitch_guardian_own_deop_does_not_loop(monkeypatch):
     w, gd = bitch_setup(monkeypatch)
     run(w, gd, L(EVIL, "MODE #c +o tizio"))
     assert run(w, gd, L(AMB, "MODE #c -oo tizio pippo")) == []
+
+
+# Mask fresche (vjt 2026-12-08): un nick visto solo nel NAMES non porta con se'
+# la mask di chi lo usava prima; la WHO al join la rimpara.
+
+IMPOSTOR_TOM = "tom!~tom@evil.example"
+
+
+def rejoin(w, gd, names):
+    """The bot reconnects and finds `names` in #c; returns what it sends."""
+    out = []
+    for line in [
+        L("irc.example", "001 gamebot :Welcome"),
+        L(AMB, "JOIN #c"),
+        L("irc.example", f"353 gamebot = #c :{names}"),
+        L("irc.example", "366 gamebot #c :End"),
+    ]:
+        o = []
+        g.feed(w, gd, line, o)
+        out += [cmd for _, cmd in o]
+    return out
+
+
+def who(nick, mask, flags="H"):
+    user, _, host = mask.partition("@")
+    return L("irc.example", f"352 gamebot #c {user} {host} irc.example {nick} {flags} :0 x")
+
+
+def test_rejoin_asks_who_and_trusts_nobody_from_names():
+    w, gd = setup()
+    run(w, gd, L(TOM, "JOIN #c"))
+    run(w, gd, L(TOM, "QUIT :bye"))
+    # Someone else holds the nick "tom" when the bot comes back.
+    assert rejoin(w, gd, "@gamebot tom") == ["RAW:guard WHO #c"]
+    assert not w.trusted("tom")
+
+
+def test_who_reply_decides_trust():
+    w, gd = setup()
+    run(w, gd, L(TOM, "JOIN #c"))
+    rejoin(w, gd, "@gamebot tom")
+    run(w, gd, who("tom", "~tom@evil.example"))
+    assert run(w, gd, L("irc.example", "315 gamebot #c :End")) == []
+    run(w, gd, who("tom", "user@example.org"))
+    assert run(w, gd, L("irc.example", "315 gamebot #c :End")) == ["RAW:guard MODE #c +o tom"]
+
+
+def test_names_keeps_masks_of_nicks_seen_all_along():
+    w, gd = setup(names="@gamebot")
+    run(w, gd, L(TOM, "JOIN #c"))
+    g.feed(w, gd, L("irc.example", "353 gamebot = #c :@gamebot tom"), None)
+    assert w.trusted("tom")
+
+
+def test_impostor_on_names_not_opped_by_bitch_either(monkeypatch):
+    w, gd = bitch_setup(monkeypatch, names="@gamebot")
+    run(w, gd, L(TOM, "JOIN #c"))
+    run(w, gd, L(TOM, "QUIT :bye"))
+    rejoin(w, gd, "@gamebot tom pippo")
+    out = run(w, gd, L(EVIL, "MODE #c +o tom"))
+    assert out[0] == "RAW:guard MODE #c -oo tom pippo"
+
+
+# Op trovati gia' li': nei canali bitch, dopo la WHO, chi non e' protetto lo perde.
+
+def test_bitch_sweep_after_who(monkeypatch):
+    w, gd = bitch_setup(monkeypatch, names="@gamebot")
+    rejoin(w, gd, "@gamebot @tom @pippo @caio vjt")
+    for nick, mask, flags in [("gamebot", "user@example.org", "H@"),
+                              ("tom", "user@example.org", "H@"),
+                              ("pippo", "~pippo@evil.example", "H@"),
+                              ("caio", "~caio@altro.example", "G@"),
+                              ("vjt", "user@example.org", "H")]:
+        run(w, gd, who(nick, mask, flags))
+    out = run(w, gd, L("irc.example", "315 gamebot #c :End"))
+    assert sorted(out) == sorted(["RAW:guard MODE #c +o vjt", "RAW:guard MODE #c -oo pippo caio"])
+
+
+def test_no_sweep_off_bitch():
+    w, gd = setup(names="@gamebot")
+    rejoin(w, gd, "@gamebot @pippo")
+    run(w, gd, who("pippo", "~pippo@evil.example", "H@"))
+    assert run(w, gd, L("irc.example", "315 gamebot #c :End")) == []
+
+
+# Modi che chiudono fuori i guardiani: chi non e' protetto non li mette.
+
+def test_bitch_ban_on_guardian_reverted_actor_out(monkeypatch):
+    w, gd = bitch_setup(monkeypatch)
+    out = run(w, gd, L(EVIL, "MODE #c +b *!*gamebot@*.example.org"))
+    assert out[0] == "RAW:guard MODE #c -o pippo"
+    assert "RAW:guard MODE #c -b *!*gamebot@*.example.org" in out
+    assert out[-1].startswith("RAW:guard KICK #c pippo :")
+
+
+def test_bitch_ban_on_vjt_gone_from_channel_reverted(monkeypatch):
+    w, gd = bitch_setup(monkeypatch)
+    run(w, gd, L(VJT, "JOIN #c"))
+    run(w, gd, L(EVIL, "KICK #c vjt :via"))
+    out = run(w, gd, L(EVIL, "MODE #c +b vjt!*@*"))
+    assert "RAW:guard MODE #c -b vjt!*@*" in out
+
+
+def test_bitch_ban_glob_is_irc_not_fnmatch(monkeypatch):
+    w, gd = bitch_setup(monkeypatch)
+    # [ is a literal in IRC masks, not a character class.
+    out = run(w, gd, L(EVIL, "MODE #c +b [A]mbrogio!*@*"))
+    assert not any("-b" in c for c in out)
+
+
+def test_bitch_ban_on_outsider_stays_but_actor_deopped(monkeypatch):
+    w, gd = bitch_setup(monkeypatch)
+    assert run(w, gd, L(EVIL, "MODE #c +b *!*@altro.example")) == ["RAW:guard MODE #c -o pippo"]
+
+
+def test_bitch_lockout_modes_reverted(monkeypatch):
+    w, gd = bitch_setup(monkeypatch)
+    out = run(w, gd, L(EVIL, "MODE #c +ikl segreto 2"))
+    assert out[0] == "RAW:guard MODE #c -o pippo"
+    assert set(out[1:-1]) == {"RAW:guard MODE #c -i", "RAW:guard MODE #c -k segreto",
+                              "RAW:guard MODE #c -l"}
+    assert out[-1].startswith("RAW:guard KICK #c pippo :")
+
+
+def test_bitch_lockout_by_friend_stays(monkeypatch):
+    w, gd = bitch_setup(monkeypatch, names="@gamebot @tom")
+    g.feed(w, gd, L(TOM, "PRIVMSG #c :x"), None)
+    assert run(w, gd, L(TOM, "MODE #c +ik chiave")) == []
+
+
+def test_bitch_deop_of_vjt_kicks_once(monkeypatch):
+    w, gd = bitch_setup(monkeypatch)
+    run(w, gd, L(VJT, "JOIN #c"))
+    run(w, gd, L(AMB, "MODE #c +o vjt"))
+    out = run(w, gd, L(EVIL, "MODE #c -o vjt"))
+    assert sum(c.startswith("RAW:guard KICK") for c in out) == 1
+    assert "RAW:guard MODE #c -o pippo" in out and "RAW:guard MODE #c +o vjt" in out
