@@ -1,33 +1,28 @@
 #!/usr/bin/env python3
-"""next_counter — "what ships after 1.3" poll sidecar for grappa.
+"""next_counter — a "what ships next" poll sidecar.
 
 Same shape as cena_counter.py: tail bot.log, match a chan command, keep
 state, re-render a public json that a static page can poll.
 
-Semantics (vjt's brief, #example 2026-08-19 12:52-12:58):
+Semantics:
 
   * `!next <slug>` casts a vote. One nick holds ONE vote and the LAST vote
-    replaces the previous one ("ognuno ne vota una"), exactly like !cena.
-  * The ballot is a CLOSED list decided by vjt "basandoci sulla roadmap":
-    the 13 grappa issues carrying the `roadmap` label, minus four he struck
-    off — #311 (Meta AI glasses), #5 (multi-protocol BNC), #261 (graceful
-    deploys) and #293 (themes: "ci sono gia"). Nine remain. A slug outside
-    the list is not a write-in: it gets the ballot back and changes nothing.
-  * Four slugs were renamed by vjt on the spot: `multilingua` not `i18n`,
-    `encryption` not `e2ee`, `scripting` not `lua`, `prometheus` not
-    `promex`. The spellings he replaced stay as ALIASES, so a voter who
-    types the term the issue itself uses is not silently dropped.
+    replaces the previous one, exactly like !cena.
+  * The ballot is a CLOSED list (NEXT_BALLOT): a slug outside the list is not
+    a write-in, it gets the ballot back and changes nothing. Renamed slugs
+    keep their old spelling as ALIASES, so a voter who types the term the
+    issue itself uses is not silently dropped.
   * Bare `!next` asks for the standings and gets ONE line back in channel.
     A cast vote is SILENT — same reasoning as !cena: the page is the
     feedback surface, and an ack per vote spams the channel.
-  * Not a poll command, but lives here: `!list` / `!lista` in #example gets
-    one throttled line pointing at #example (see LIST_PAT).
+  * `!wat <slug>`: what an option is, and the link to its issue.
+  * Not a poll command, but lives here: `!list` / `!lista` in NEXT_LIST_CHAN
+    gets one throttled line, NEXT_LIST_LINE (see LIST_PAT).
 
 Two files, split by write pattern (same reasoning as cena_counter):
 
-  * PRIVATE state (STATE)  — canonical, repo dir, gitignored.
-  * PUBLIC json  (OUT_JSON) — projection, in the Syncthing'd static dir ->
-    example.org/t/next/next.json, for a page that does not exist yet.
+  * PRIVATE state (STATE)  — canonical.
+  * PUBLIC json  (OUT_JSON) — projection, for a static page.
 
 Nick is the only identifier stored. NEVER host/ident/ip.
 
@@ -36,75 +31,59 @@ CLI:
   next_counter.py list       print current standings (from public json)
   next_counter.py backfill   (re)build state from bot.log history, no daemon
 
-Env overrides (so a dry run cannot publish or speak):
-  NEXT_OUT    path of the public next.json
-  NEXT_STATE  path of the private state json
-  NEXT_FIFO   path of the bot FIFO ('' disables talking)
-  NEXT_LOG and NEXT_FIFO take comma-separated lists, paired by position:
-  one ballot fed by several networks, each answered on its own bot
-  (Azzurra + IRCnet behind gamebot, vjt 2026-10-17).
-  NEXT_CHANS  comma-separated channels the poll listens on
+Env (the daemon and backfill need all but the last four):
+  NEXT_BALLOT  json: {"title", "issues_url", "options": {slug: [issue, label]},
+               "aliases": {alias: slug}}
+  NEXT_LOG     bot logs, comma separated
+  NEXT_FIFO    bot FIFOs, comma separated, paired with NEXT_LOG by position
+               ('' disables talking): one ballot fed by several networks,
+               each answered on its own bot
+  NEXT_STATE   path of the private state json
+  NEXT_OUT     path of the public next.json
+  NEXT_CHANS   comma-separated channels the poll listens on
+  NEXT_NICK_ALIASES  `alias=nick,...`: one vote per person, not per nick
+  NEXT_LIST_CHAN     the channel where `!list` gets a pointer (default none)
+  NEXT_LIST_LINE     the pointer, `{nick}` filled in (default none: no pointer)
+  NEXT_LIST_IGNORE   nicks (other bots) that never get it, comma separated
 """
 import json, os, re, subprocess, sys, time
 from pathlib import Path
 
-REPO = Path("/home/user/code/IRC/bot")
-# Overridable since the sidecar moved into the jail on host behind
-# gamebot (vjt, 2026-09-10): there the bot log is /var/log/app/gamebot.log.
-LOGS = os.environ.get("NEXT_LOG", str(REPO / "bot.log")).split(",")
+import ircgame
 
-STATE = Path(os.environ.get("NEXT_STATE", str(REPO / "next_state.json")))
-OUT_JSON = Path(os.environ.get("NEXT_OUT", "/srv/www/t/next/next.json"))
+
+def _path(name):
+    value = os.environ.get(name, "").strip()
+    return Path(value) if value else None
+
+
+LOGS = [x for x in os.environ.get("NEXT_LOG", "").split(",") if x.strip()]
+STATE = _path("NEXT_STATE")
+OUT_JSON = _path("NEXT_OUT")
 # '' disables the channel reply entirely (dry runs must stay mute).
-FIFOS = os.environ.get("NEXT_FIFO", str(REPO / "bot.send")).split(",")
+FIFOS = os.environ.get("NEXT_FIFO", "").split(",")
 # The FIFO of the log the current line came from; the daemon switches it.
 FIFO = FIFOS[0]
+POLL_CHANS = set(filter(None, os.environ.get("NEXT_CHANS", "").split(",")))
 
-# #example added on vjt's order, 13:32. Overridable so a second instance can
-# poll another network's log (IRCnet #example, vjt 2026-10-17).
-POLL_CHANS = set(filter(None, os.environ.get("NEXT_CHANS", "#example,#example").split(",")))
 
-TITLE = "grappa — cosa facciamo dopo la 1.3"
-REPO_URL = "https://github.com/example/project/issues/"
+def load_ballot(path):
+    """(title, issues_url, {slug: (issue, label)}, {alias: slug}) from the
+    NEXT_BALLOT json. Every alias resolves INTO the closed list."""
+    try:
+        d = json.loads(Path(path).read_text(encoding="utf-8"))
+        options = {k.casefold(): (int(n), str(lbl)) for k, (n, lbl) in d["options"].items()}
+        aliases = {k.casefold(): v.casefold() for k, v in d.get("aliases", {}).items()}
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        sys.exit(f"NEXT_BALLOT {path}: {e}")
+    bad = sorted(a for a, slug in aliases.items() if slug not in options)
+    if bad:
+        sys.exit(f"NEXT_BALLOT {path}: aliases outside the ballot: {bad}")
+    return d.get("title", ""), d.get("issues_url", ""), options, aliases
 
-# The closed ballot. slug -> (issue number, short label shown on the page).
-# Titles are abridged from the issues themselves, not invented.
-OPTIONS = {
-    "search":      (383,  "Ricerca in finestra + storico di rete"),
-    "multilingua": (362,  "cicchetto multilingua (it/fr/es/de)"),
-    # `radio` (#682) and `encryption` (#65) were RETIRED from the ballot on
-    # vjt's order (#example): they shipped, so they are no longer a "cosa
-    # facciamo dopo". Votes
-    # already cast for it are not silently reassigned -- tally() drops a slug
-    # that left the ballot, by design.
-    # Scope: grappa SPEAKING IRCv3 to clients that connect to it, not
-    # demanding IRCv3 from upstream networks -- morph raised that ambiguity on
-    # #example. The slug carried the disambiguation until !wat existed to spell
-    # it out; short slug now, the scope lives in the label (vjt, 13:29).
-    "ircv3": (102, "Listener IRCv3 downstream (grappa PARLA IRCv3 ai client)"),
-    "export":      (1104, "Export dello scrollback (testo + JSON)"),
-    "scripting":   (288,  "Scripting Lua via Luerl, sandboxed"),
-    "voice":       (106,  "Voce: TTS + STT on-device"),
-    "prometheus":  (99,   "Telemetria -> esportatore Prometheus"),
-    # Added on vjt's order (18:22, #example) after he said he intends to build
-    # it: WEBIRC is not an alternative to the derived source address, the two
-    # compose -- WEBIRC where the network grants a block and a secret, the
-    # derivation where it does not.
-    "webirc":      (1164, "WEBIRC: host reale per-utente verso la rete a monte"),
-}
 
-# Not write-ins: every alias resolves INTO the closed list above. These exist
-# because the issues use the technical spelling vjt renamed away from, and a
-# vote lost to vocabulary is a vote lost for nothing.
-ALIASES = {
-    "i18n": "multilingua", "multilingual": "multilingua", "l10n": "multilingua",
-    "ircv3-listener": "ircv3", "listener": "ircv3",
-    "ricerca": "search", "lua": "scripting", "luerl": "scripting",
-    "promex": "prometheus", "telemetria": "prometheus",
-    "telemetry": "prometheus", "metriche": "prometheus",
-    "scrollback": "export", "tts": "voice", "stt": "voice", "voce": "voice",
-    "wline": "webirc", "w-line": "webirc", "web-irc": "webirc",
-}
+_BALLOT = os.environ.get("NEXT_BALLOT", "").strip()
+TITLE, REPO_URL, OPTIONS, ALIASES = load_ballot(_BALLOT) if _BALLOT else ("", "", {}, {})
 
 # Line must START with the command so meta-chatter mentioning it can't vote.
 # A space after the bang is tolerated: phone keyboards autocorrect "!next" to
@@ -114,26 +93,23 @@ NEXT_PAT = re.compile(r'^!\s*next(?:\s+(?P<args>.*\S))?\s*$', re.IGNORECASE)
 # as "the bot ate my vote", so answer with the syntax instead.
 TYPO_PAT = re.compile(r'^!\s*next\S', re.IGNORECASE)
 # `!wat <opzione>` — read-only lookup, never touches the tally. Someone asking
-# what an option IS is not casting a vote for it (vjt, 13:25).
+# what an option IS is not casting a vote for it.
 WAT_PAT = re.compile(r'^!\s*wat(?:\s+(?P<args>.*\S))?\s*$', re.IGNORECASE)
 WAT_TYPO_PAT = re.compile(r'^!\s*wat\S', re.IGNORECASE)
 
-# `!list` / `!lista` in #example (vjt, #example 2026-11-08 22:16-22:17): people
-# walk in asking for the warez gag, which lives on #example behind gamebot.
-# gamebot points them there, in channel, one line, clean register: #example is
-# the public project channel. This sidecar because it is the only one of
-# gamebot's already listening on #example. Read-only like `!wat`, and
+# `!list` / `!lista` in NEXT_LIST_CHAN: people walk in asking for a gag that
+# lives elsewhere, and get pointed there, in channel, one line. This sidecar
+# because it already listens on that channel. Read-only like `!wat`, and
 # throttled per nick AND per channel, so neither one lister nor several can
-# turn the pointer into a flood.
+# turn the pointer into a flood. No channel or no line: no pointer.
 LIST_PAT = re.compile(r'^!\s*lista?(?:\s.*)?$', re.IGNORECASE)
-LIST_CHAN = "#example"
-LIST_LINE = "{nick}: il warez sta su #example"
+LIST_CHAN = os.environ.get("NEXT_LIST_CHAN", "").strip()
+LIST_LINE = os.environ.get("NEXT_LIST_LINE", "").strip()
 LIST_NICK_SEC = 600
 LIST_CHAN_SEC = 60
-# Ourselves and the other bots, same list as listgag: a bot firing `!list`
-# must not get an answer from another bot.
-LIST_IGNORE = {"gamebot", "bot", "gamebot", "trillian", "player",
-               "player", "convento", "gamebot", "gamebot"}
+# The other bots: a bot firing `!list` must not get an answer from another bot.
+LIST_IGNORE = {n.strip().casefold() for n in os.environ.get("NEXT_LIST_IGNORE", "").split(",")
+               if n.strip()}
 _list_by_nick = {}
 _list_by_chan = {}
 
@@ -145,9 +121,7 @@ PRIVMSG_PAT = re.compile(
     re.MULTILINE,
 )
 
-NICK_ALIASES = {
-    "vjt`afk": "vjt", "vjt`zzz": "vjt", "vjt42": "vjt", "vjt_": "vjt",
-}
+NICK_ALIASES = ircgame.nick_aliases("NEXT_NICK_ALIASES")
 
 
 def canon_nick(n):
@@ -279,8 +253,8 @@ def say(chan, text):
 
 
 def list_pointer(nick, chan, now):
-    """Point a `!list` at #example, unless the nick is a bot or a throttle
-    window is still open."""
+    """Point a `!list` elsewhere (NEXT_LIST_LINE), unless the nick is a bot
+    or a throttle window is still open."""
     key = nick.casefold()
     if key in LIST_IGNORE:
         return
@@ -302,7 +276,7 @@ def process(line, data, ts=None, talk=False):
         return False
     text = text.strip()
 
-    if chan == LIST_CHAN and LIST_PAT.match(text):
+    if LIST_CHAN and LIST_LINE and chan == LIST_CHAN and LIST_PAT.match(text):
         if talk:
             list_pointer(nick, chan, ts if ts is not None else time.time())
         return False
@@ -335,7 +309,7 @@ def process(line, data, ts=None, talk=False):
         return False
 
     # One slug per vote: extra words are the voter explaining themselves, not
-    # a second choice. "ognuno ne vota una" — take the first token only.
+    # a second choice. One vote each — take the first token only.
     slug = resolve(args.split()[0])
     if slug is None:
         if talk:
@@ -392,13 +366,29 @@ def daemon():
             save(data)
 
 
+def require():
+    """The daemon and backfill have no defaults: every path and the ballot
+    belong to the deployment."""
+    for name, value in (("NEXT_BALLOT", OPTIONS), ("NEXT_LOG", LOGS),
+                        ("NEXT_STATE", STATE), ("NEXT_OUT", OUT_JSON),
+                        ("NEXT_CHANS", POLL_CHANS)):
+        if not value:
+            sys.exit(f"{name} is required")
+    if "NEXT_FIFO" not in os.environ:
+        sys.exit("NEXT_FIFO is required ('' to stay mute)")
+
+
 def main():
     arg = sys.argv[1] if len(sys.argv) > 1 else None
     if arg == "list":
+        if not OUT_JSON:
+            sys.exit("NEXT_OUT is required")
         list_cmd()
     elif arg == "backfill":
+        require()
         backfill(load())
     else:
+        require()
         daemon()
 
 
