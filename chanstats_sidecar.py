@@ -1,32 +1,40 @@
 #!/usr/bin/env python3
 """!chanstats sidecar — channel stats summary in channel.
 
-vjt order (#example, 2026-08-27 14:08): "serve un !chanstats che fa il sunto
-delle chanstats che mostriamo su web, ma che include anche le roll stats".
+`!chanstats`: a summary of the channel stats shown on the web, plus the
+roll stats.
 
 Two sources, both already on disk, both read-only here:
 
-  * ~/code/stats/stats.db — the SQLite the web chanstats are rendered
-    from (volumes, classes, talkers, bestemmie per 100 messages, the tier
-    ladder). This sidecar NEVER touches the renderer or the salt.
-  * rolls.json — the roll_counter sidecar state (::Roll / ::Dab, blasphemy
-    forms). Same numbers `stats.py` prints, scoped to one channel.
+  * CHANSTATS_DB — the SQLite the web chanstats are rendered from (volumes,
+    classes, talkers, bestemmie per 100 messages, the tier ladder). This
+    sidecar NEVER touches the renderer or the salt.
+  * CHANSTATS_ROLLS — the roll counter state (::Roll / ::Dab, blasphemy
+    forms), scoped to one channel. Optional.
 
 CONFIDENTIALITY: the web pages live under a keyed-hash slug precisely so the
 URLs are unguessable. This sidecar prints NUMBERS ONLY — never the slug, never
 a URL. Whoever wants the page already knows where it is.
 
-Shape is the house sidecar shape (roll_counter.py, list_sidecar.py): tail
-bot.log, match, write verbs into the bot.send FIFO. Non-blocking FIFO open, so
+Shape is the house sidecar shape (listgag.py): tail bot.log, match, write
+verbs into the bot.send FIFO. Non-blocking FIFO open, so
 a dead bot means a skipped line and not a wedged daemon.
 
 Mutes: an explicitly typed command outranks the channel mute, exactly like the
-`!list` gag — the mute silences the session's own chatter, not a thing someone
-asked for by name. Same ruling shape as list_sidecar.RESPECT_MUTES=False.
+`!list` gag — the mute silences the bot's own chatter, not a thing someone
+asked for by name. Same ruling shape as listgag.RESPECT_MUTES=False.
 
 Usage:
   chanstats_sidecar.py                 # daemon (tail bot.log)
   chanstats_sidecar.py --once '#chan'  # print the lines, send nothing
+
+Env (CHANSTATS_DB and CHANSTATS_NETWORK always, the rest for the daemon):
+  CHANSTATS_DB       the stats SQLite, opened read-only
+  CHANSTATS_NETWORK  the network name the DB keys rows by
+  CHANSTATS_LOG      bot.log to tail
+  CHANSTATS_FIFO     bot.send to write
+  CHANSTATS_CHANS    comma-separated channels where the command answers
+  CHANSTATS_ROLLS    roll counter state json (default none)
 """
 
 import json
@@ -41,23 +49,25 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-ROOT = Path("/home/user/code/IRC/bot")
-LOG = os.environ.get("CHANSTATS_LOG", str(ROOT / "bot.log"))
-FIFO = os.environ.get("CHANSTATS_FIFO", str(ROOT / "bot.send"))
-ROLLS = ROOT / "rolls.json"
-STATS_DB = Path(os.environ.get(
-    "CHANSTATS_DB", str(Path.home() / "code" / "stats" / "stats.db")))
+def _env(name):
+    return os.environ.get(name, "").strip()
+
+
+LOG = _env("CHANSTATS_LOG")
+FIFO = _env("CHANSTATS_FIFO")
+ROLLS = Path(_env("CHANSTATS_ROLLS")) if _env("CHANSTATS_ROLLS") else None
+STATS_DB = Path(_env("CHANSTATS_DB")) if _env("CHANSTATS_DB") else None
 # bot.log is one network per process; the stats DB keys by network name.
-NETWORK = os.environ.get("CHANSTATS_NETWORK", "azzurra")
+NETWORK = _env("CHANSTATS_NETWORK")
 
 _TZ = ZoneInfo("Europe/Rome")
 
-# Where the command answers. Working channels included on purpose: this is a
-# read-only summary someone asked for, not a gag.
-CHANNELS = {"#example", "#example", "#example"}
+# Where the command answers. Working channels may be included on purpose: this
+# is a read-only summary someone asked for, not a gag.
+CHANNELS = {c.strip() for c in _env("CHANSTATS_CHANS").split(",") if c.strip()}
 
-# Same ladder as stats/metrics.py — copied, not imported, so this
-# sidecar has zero import-path coupling to that repo. Keep in sync by hand;
+# Same ladder as the web stats renderer — copied, not imported, so this
+# sidecar has zero import-path coupling to it. Keep in sync by hand;
 # it has moved once in four months.
 BESTEMMIA_TIERS = [
     (0.5, "catechismo"),
@@ -88,7 +98,7 @@ def fmt_top(pairs):
 def db_summary(channel):
     """Numbers for one channel out of the web-stats DB. Read-only, and opened
     read-only in the URI sense too — the renderer owns that file."""
-    if not STATS_DB.exists():
+    if not STATS_DB or not STATS_DB.exists():
         return None
     conn = sqlite3.connect(f"file:{STATS_DB}?mode=ro", uri=True)
     try:
@@ -149,7 +159,9 @@ def db_summary(channel):
 
 
 def roll_summary(channel):
-    """::Roll / ::Dab and blasphemy for this channel out of rolls.json."""
+    """::Roll / ::Dab and blasphemy for this channel out of CHANSTATS_ROLLS."""
+    if ROLLS is None:
+        return None
     try:
         d = json.loads(ROLLS.read_text())
     except (OSError, ValueError):
@@ -238,11 +250,19 @@ def daemon():
             say(chan, out)
 
 
+def require(*names):
+    for name in names:
+        if not _env(name):
+            sys.exit(f"{name} is required")
+
+
 def main():
+    require("CHANSTATS_DB", "CHANSTATS_NETWORK")
     if len(sys.argv) > 2 and sys.argv[1] == "--once":
         for line in build_lines(sys.argv[2]):
             print(line)
         return 0
+    require("CHANSTATS_LOG", "CHANSTATS_FIFO", "CHANSTATS_CHANS")
     daemon()
     return 0
 

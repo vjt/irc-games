@@ -1,12 +1,12 @@
-"""disagio_api.py and build.py's tolerant translations (vjt/irc-games#10).
+"""disagio_api.py: the !disagio pool, the votes, the stream.
 
-Stdlib only, like the jail: a real server on an ephemeral port in a thread,
-the db in a tempdir, love.py and the site's translations read where they are.
+Stdlib only, like the server: a real server on an ephemeral port in a thread,
+the db in a tempdir, love.py read where it is, the site's translations faked
+in a tempdir.
 
     python3.11 -m unittest -v tests/test_disagio_api.py
 """
 import http.client
-import importlib.util
 import io
 import ipaddress
 import json
@@ -76,22 +76,31 @@ class SchemaAndImport(DbCase):
     def test_import_storico_is_idempotent_and_brings_translations(self):
         ps = D.love_phrases()
         self.assertGreaterEqual(len(ps), 180)
+        # A fake site: English lines up with love.py, Spanish is one short
+        # (skipped), the others are missing (skipped).
+        site = pathlib.Path(self.tmp.name) / "site"
+        for lang, n in (("en", len(ps)), ("es", len(ps) - 1)):
+            (site / lang).mkdir(parents=True)
+            (site / lang / "frasi.js").write_text(
+                "window.DISAGIO = " + json.dumps([f"{lang} {i} {{to}}" for i in range(n)]) + ";\n",
+                encoding="utf-8")
         with redirect_stdout(io.StringIO()):
-            nuove, tradotte = D.import_storico(self.db)
+            nuove, tradotte = D.import_storico(self.db, site=site)
         self.assertEqual(nuove, len(ps))
         rows = self.sql("SELECT testo, stato, lotto FROM frasi ORDER BY id")
         self.assertEqual([r[0] for r in rows], ps)
         self.assertEqual({(r[1], r[2]) for r in rows}, {("approvata", "storico")})
-        aligned = [lang for lang in D.LANGS
-                   if len(D.site_translation(D.SITE, lang) or ()) == len(ps)]
-        self.assertEqual(tradotte, len(ps) * len(aligned))
-        if "en" in aligned:
-            en = D.site_translation(D.SITE, "en")
-            self.assertEqual(
-                self.sql("SELECT t.testo FROM traduzioni t JOIN frasi f ON f.id = t.frase_id"
-                         " WHERE t.lang = 'en' AND f.testo = ?", (ps[0],)), [(en[0],)])
-        self.assertEqual(D.import_storico(self.db), (0, 0))
+        self.assertEqual(tradotte, len(ps))
+        self.assertEqual(
+            self.sql("SELECT t.testo FROM traduzioni t JOIN frasi f ON f.id = t.frase_id"
+                     " WHERE t.lang = 'en' AND f.testo = ?", (ps[0],)), [("en 0 {to}",)])
+        self.assertEqual(D.import_storico(self.db, site=site), (0, 0))
         self.assertEqual(self.sql("SELECT count(*) FROM frasi"), [(len(ps),)])
+
+    def test_import_storico_without_a_site(self):
+        with redirect_stdout(io.StringIO()):
+            nuove, tradotte = D.import_storico(self.db, site=None)
+        self.assertEqual((nuove, tradotte), (len(D.love_phrases()), 0))
 
     def test_import_candidate_skips_duplicates_and_malformed(self):
         lines = ["{to} uno", "  {to} due  ", "", "{to} uno", "niente nick",
@@ -201,7 +210,7 @@ class Api(ServerCase):
                          [(fid, T1, -1, "192.0.2.7")])
         self.assertEqual(self.vote(fid, 1, votante=T2, ip="bogus"), (200, {"ok": True}))
         # A bogus header falls back to the socket peer. Not 127.0.0.1 by
-        # name: inside a FreeBSD jail loopback comes from the jail's own IP.
+        # name: inside a jail or a container loopback comes from its own IP.
         ((peer,),) = self.sql("SELECT ip FROM voti WHERE votante = ?", (T2,))
         self.assertTrue(ipaddress.ip_address(peer), peer)
 
@@ -312,57 +321,6 @@ class RateLimited(ServerCase):
         self.assertTrue(rl.allow("y"))
         now[0] = 600.5
         self.assertTrue(rl.allow("x"))
-
-
-def load_build():
-    spec = importlib.util.spec_from_file_location(
-        "disagio_build", ROOT / "web" / "disagio" / "build.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-class BuildTolerant(unittest.TestCase):
-    ITA = ["{to} uno", "{to} due", "{to} tre"]
-
-    def site(self, root, **pools):
-        for lang in load_build().LANGS:
-            d = pathlib.Path(root) / lang
-            d.mkdir()
-            ps = pools.get(lang, [f"{lang} {p}" for p in self.ITA])
-            (d / "frasi.js").write_text(
-                "// hand made\nwindow.DISAGIO = " + json.dumps(ps, ensure_ascii=False) + ";\n",
-                encoding="utf-8")
-
-    def test_a_language_behind_falls_back_to_italian(self):
-        build = load_build()
-        with tempfile.TemporaryDirectory() as root:
-            self.site(root, en=["{to} one", "{to} two"])
-            out = io.StringIO()
-            with redirect_stdout(out):
-                pools = build.check_translations(self.ITA, root=pathlib.Path(root))
-        self.assertEqual(pools["en"], ["{to} one", "{to} two", "{to} tre"])
-        self.assertEqual(pools["es"], [f"es {p}" for p in self.ITA])
-        self.assertEqual(set(pools), set(build.LANGS))
-        warnings = out.getvalue().splitlines()
-        self.assertEqual(len(warnings), 1, warnings)
-        self.assertIn("en", warnings[0])
-
-    def test_still_stops_when_the_order_cannot_line_up(self):
-        build = load_build()
-        for bad in (self.ITA + ["{to} quattro"], ["{to} one", "no nick", "{to} three"]):
-            with tempfile.TemporaryDirectory() as root:
-                self.site(root, fr=bad)
-                with self.assertRaises(SystemExit):
-                    build.check_translations(self.ITA, root=pathlib.Path(root))
-
-    def test_the_real_site_still_builds(self):
-        build = load_build()
-        ps = build.phrases()
-        with redirect_stdout(io.StringIO()):
-            pools = build.check_translations(ps)
-        for lang in build.LANGS:
-            self.assertEqual(len(pools[lang]), len(ps), lang)
 
 
 if __name__ == "__main__":

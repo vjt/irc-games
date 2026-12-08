@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
 """diva: one command, one line of the diva.
 
-Orders of vjt (#example, IRCnet, 2026-12-03): cicciolona (`!onorevole`,
-22:23) and moana (`!pozzi`, 22:46), «provocante ma non scontato», «sempre
-set di frasi piccanti». The lines are a parody in their voice, written by
-Fable, not quotes: one JSON list per diva (cicciolona.json, moana.json).
+Each diva has her command and her set of spicy lines, provocative but not
+obvious. The lines are a parody in her voice, written by Fable, not quotes:
+one JSON list per diva (the *.json next to this file).
 
 House sidecar shape (listgag.py): tail the bot's log, match, write SAY into
-its FIFO. Config from the environment:
+its FIFO. Config from the environment, all required:
 
   DIVA_LOG    log of the bot to tail
   DIVA_FIFO   FIFO to answer on
   DIVA_CHANS  channels, comma separated
-  DIVA_CMD    the command, without the bang (onorevole, pozzi)
+  DIVA_CMD    the command, without the bang
   DIVA_LINES  JSON list of lines
 """
 
@@ -20,16 +19,18 @@ import json
 import os
 import random
 import re
+import sys
 import time
 from pathlib import Path
 
-LOG = Path(os.environ.get("DIVA_LOG", "/var/log/app/cicciolona.log"))
-FIFO = Path(os.environ.get("DIVA_FIFO", "/var/run/app/cicciolona.send"))
+ENV = ("DIVA_LOG", "DIVA_FIFO", "DIVA_CHANS", "DIVA_CMD", "DIVA_LINES")
+LOG = Path(os.environ.get("DIVA_LOG", ""))
+FIFO = Path(os.environ.get("DIVA_FIFO", ""))
 CHANNELS = {c.strip().lower()
-            for c in os.environ.get("DIVA_CHANS", "#example,#example").split(",")
+            for c in os.environ.get("DIVA_CHANS", "").split(",")
             if c.strip()}
-CMD = os.environ.get("DIVA_CMD", "onorevole")
-LINES_FILE = Path(os.environ.get("DIVA_LINES", Path(__file__).with_name("cicciolona.json")))
+CMD = os.environ.get("DIVA_CMD", "").strip()
+LINES_FILE = Path(os.environ.get("DIVA_LINES", ""))
 
 PRIVMSG_PAT = re.compile(
     r"< :(?P<nick>[^!@\s]+)!\S+\s+PRIVMSG\s+(?P<target>#\S+)\s+:(?P<text>.*?)$")
@@ -86,6 +87,9 @@ def tail(path):
 
 
 def main():
+    for name in ENV:
+        if not os.environ.get(name, "").strip():
+            sys.exit(f"{name} is required")
     lines, command = load_lines(LINES_FILE), command_pat(CMD)
     rng = random.Random()
     recent, last = [], {}

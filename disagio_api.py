@@ -1,16 +1,19 @@
 #!/usr/bin/env python3.11
-"""example.org backend: the !disagio pool in sqlite, blind votes, SSE.
+"""The !disagio voting site's backend: the pool in sqlite, blind votes, SSE.
 
-Plan in vjt/irc-games#10. Stdlib only: the jail has Python 3.11 and
-nothing else. One sqlite file in WAL mode and a fresh connection per request,
-so no connection is ever shared between ThreadingHTTPServer's threads.
+Stdlib only: the host it runs on may have Python 3.11 and nothing else. One
+sqlite file in WAL mode and a fresh connection per request, so no connection
+is ever shared between ThreadingHTTPServer's threads.
 
     DISAGIO_DB          sqlite path (required)
     DISAGIO_BIND        host:port to listen on (default 127.0.0.1:8095)
     DISAGIO_STREAM_SEC  seconds between two frames of /api/stream (default 5)
+    DISAGIO_SITE        the site's directory, with <lang>/frasi.js: the hand
+                        translations import-storico brings in (default none:
+                        no translations)
 
-Commands. Run them as the user the daemon runs as (convento): a db, -wal or
--shm created by root is a db the daemon cannot write.
+Commands. Run them as the user the daemon runs as: a db, -wal or -shm
+created by root is a db the daemon cannot write.
 
     disagio_api.py serve
     disagio_api.py import-storico
@@ -28,7 +31,7 @@ HTTP. JSON with Cache-Control: no-store, except the stream:
     GET  /api/health
 
 The votes are blind (lotto zero is Opus against Fable): the model that wrote a
-phrase shows up in `classifica --per-modello` and nowhere else, and the lotto
+phrase shows up in `classifica --per-modello` and in no other place, and the lotto
 never leaves the db either.
 """
 import argparse
@@ -53,7 +56,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 HERE = pathlib.Path(__file__).resolve().parent
 LOVE = HERE / "love.py"
-SITE = HERE / "web" / "disagio"
+SITE = pathlib.Path(os.environ["DISAGIO_SITE"]) if os.environ.get("DISAGIO_SITE") else None
 # The hand translations of the site, <lang>/frasi.js, same order as love.py.
 LANGS = ("en", "es", "fr", "pt", "ru", "zh", "ja")
 
@@ -144,6 +147,8 @@ def love_phrases(love=LOVE):
 
 
 def site_translation(site, lang):
+    if site is None:
+        return None
     f = pathlib.Path(site) / lang / "frasi.js"
     if not f.exists():
         return None
@@ -321,7 +326,7 @@ class Server(ThreadingHTTPServer):
         self.db = db
         self.stream_sec = stream_sec
         self.limiter = limiter or RateLimit()
-        # One thread per open stream: a cap, or anyone can eat the jail.
+        # One thread per open stream: a cap, or anyone can eat the host.
         self.streams = threading.BoundedSemaphore(max_streams)
         self.log = log
         super().__init__(addr, Handler)
@@ -479,7 +484,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, {"ok": True})
 
     def stream(self, lang):
-        # Same shape as gamebot's /mannaggia/stream: a `data: {json}` frame
+        # The usual SSE shape: a `data: {json}` frame
         # every stream_sec until the client hangs up.
         if not self.server.streams.acquire(blocking=False):
             raise Bad(503, "troppi stream aperti")
@@ -524,7 +529,7 @@ def print_per_modello(tot):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="example.org: frasi, voti, SSE")
+    ap = argparse.ArgumentParser(description="!disagio: frasi, voti, SSE")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("serve", help="the HTTP daemon")
     sub.add_parser("import-storico", help="love.py's phrases as approved, idempotent")
