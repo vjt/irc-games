@@ -779,4 +779,22 @@ assert suore.stat_url("azzurra/#example").endswith("?azzurra/example")
 del suore.SCOPES["ircnet/#example"]
 print("ok: .stat da' il link del canale")
 
+# Natale lamer (vjt 8/12): la comparsa colorata e con le emoji deve restare
+# leggibile a suore_stats e al backfill, e chiudere sempre con \x0F.
+for golden in (False, True):
+    for _ in range(200):
+        riga = suore.spawn_line(golden)
+        assert riga.endswith("\x0f"), repr(riga)
+        assert riga.startswith("\x02") is golden, repr(riga)
+        pulita = suore_stats._CTRL.sub("", riga).replace(suore.ZWSP, "")
+        assert "\x03" not in pulita and not any(c.isdigit() for c in pulita), repr(pulita)
+        c = suore_stats._COMPARSA.search(pulita)
+        assert c and (c["testa"] in suore_stats._TESTE_DORATE) is golden, repr(pulita)
+        assert bf.CHIUDE.search(bf.CTRL.sub("", riga).replace(suore.ZWSP, "")), repr(riga)
+        canto = pulita.split("< ", 1)[1].rsplit(" ", 1)[0]
+        assert canto in (suore.GOLDEN_CALLS if golden else suore.CALLS), repr(pulita)
+        emoji = pulita.rsplit(" ", 1)[1]
+        assert len(emoji) == 2 and set(emoji) <= set(suore.GOLDEN_XMAS if golden else suore.XMAS), repr(pulita)
+print("ok: comparsa natalizia a colori, stats e backfill la rileggono")
+
 print("\nTUTTO VERDE, porco dio")

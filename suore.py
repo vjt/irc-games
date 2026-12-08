@@ -264,20 +264,54 @@ def sprinkle(s, n=3):
     return "".join(out)
 
 
+# Natale col colore lamer (vjt, #example 2026-12-08: «dotiamo le suore di
+# emoji natalizi suvvia; e anche di un po' di colore lamer»). Rovescia il
+# «togliamo il colore» del 6/9: allora #example aveva +c e la riga colorata
+# cadeva, misurato il 2026-12-08 14:21 nessuno dei canali delle suore ha +c
+# (#example +tnrCl, #example e #example +tnr, #example +tnrC, #example +tnl).
+# Se un canale rimette +c le comparse lì spariscono: va tolto il colore, non
+# aggiunta una toppa.
+LIGHTS = (4, 9, 8, 12, 13, 7)   # le lucine sul rosario, una a caso per grano
+CALL_COLORS = (4, 9)            # rosso e verde alternati, l'albero
+GOLDEN_COLORS = (8, 7)          # giallo e arancio, l'oro
+# Solo emoji di un code point con presentazione emoji di suo: niente U+FE0F,
+# che sprinkle() potrebbe staccare dalla sua base.
+XMAS = ["🎄", "🎅", "🤶", "🔔", "🎁", "⛄", "🦌", "🍪", "⭐"]
+GOLDEN_XMAS = ["🌟", "✨", "👼", "👑"]
+
+
+def paint(s, color):
+    """Un colore mIRC per carattere, `color(i)` per l'i-esimo dipinto.
+
+    Gli spazi e gli ZWSP di sprinkle() passano nudi e non contano, così
+    l'alternanza si vede anche con gli spazi in mezzo. Codice sempre a due
+    cifre: una cifra nel testo dopo non diventa parte del colore."""
+    out, i = [], 0
+    for ch in s:
+        if ch in (" ", ZWSP):
+            out.append(ch)
+            continue
+        out.append(f"\x03{color(i):02d}{ch}")
+        i += 1
+    return "".join(out)
+
+
 def spawn_line(golden=False):
-    trail = sprinkle(TRAIL, n=6)
+    """La comparsa: rosario a lucine, la suora (`\\_†< `, la legge suore_stats
+    e la legge il backfill: resta nuda e contigua), il canto a colori, due
+    emoji. Il `\\x03` nudo chiude il colore prima della suora e dopo il canto;
+    il `\\x0F` in fondo chiude tutto, o il grassetto della dorata cola nello
+    scrollback di chi legge."""
     if golden:
         head, call = random.choice(GOLDEN_HEADS), random.choice(GOLDEN_CALLS)
-        # SOLO grassetto, niente colore: ordine di vjt (#example 02:22
-        # «togliamo il colore»), e comunque misurato che non passerebbe —
-        # `MODE #example` risponde `+tnrcCl`, e quel `c` fa cadere le righe
-        # colorate. Il `\x0F` finale chiude, o il grassetto cola nello
-        # scrollback di chi legge.
-        body = sprinkle(f"{trail}\\_{head}< {call}", n=random.randint(2, 4))
-        return f"\x02{body}\x0F"
-    head = random.choice(HEADS)
-    call = random.choice(CALLS)
-    return sprinkle(f"{trail}\\_{head}< {call}", n=random.randint(2, 4))
+        colors, deco, bold = GOLDEN_COLORS, GOLDEN_XMAS, "\x02"
+    else:
+        head, call = random.choice(HEADS), random.choice(CALLS)
+        colors, deco, bold = CALL_COLORS, XMAS, ""
+    trail = paint(sprinkle(TRAIL, n=6), lambda i: random.choice(LIGHTS))
+    call = paint(sprinkle(call, n=random.randint(2, 4)), lambda i: colors[i % 2])
+    emoji = "".join(random.sample(deco, 2))
+    return f"{bold}{trail}\x03\\_{head}< {call}\x03 {emoji}\x0F"
 
 
 # NON ancorata a inizio riga: in bot.log ogni riga porta davanti l'orario e il

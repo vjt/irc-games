@@ -116,6 +116,10 @@ Chiesta da peluche (#example 02:21 «ma c'è la suora dorata?») e approvata da 
 * Chi la colpisce senza finirla **non prende penalità**: ha fatto la sua parte.
 * Il punteggio tiene un contatore `golden` a parte, mostrato nella riga finale.
 
-**Niente colore**: vjt, 02:22, «togliamo il colore». E comunque non passerebbe — misurato
-`MODE #example` → `+tnrcCl`: quel `c` fa cadere le righe colorate. Resta il grassetto, che
-`+c` non tocca. Il `\x0F` di chiusura è obbligatorio o il grassetto cola nello scrollback.
+**Colore** (storia): il 2026-09-06 vjt, 02:22, «togliamo il colore», e allora `MODE #example`
+dava `+tnrcCl`: quel `c` faceva cadere le righe colorate. Il 2026-12-08 vjt (#example) lo
+rimette, «un po' di colore lamer», con le emoji di Natale: misurato alle 14:21 nessun canale
+delle suore ha `+c`. Ora la comparsa ha il rosario a lucine, il canto rosso e verde (giallo e
+arancio la dorata, che resta in grassetto) e due emoji in coda; `\_†< ` resta nudo e contiguo
+perché lo leggono `suore_stats.py` e `tools/backfill_dorate.py`. Se un canale rimette `+c`, lì
+il colore va tolto. Il `\x0F` di chiusura è obbligatorio o il grassetto cola nello scrollback.
