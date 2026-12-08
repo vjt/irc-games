@@ -1,5 +1,5 @@
 {
-  "_nota": "Coppie insulto -> risposta per duello.py. Testi italiani originali di The Secret of Monkey Island (LucasArts): sostituiscono le 25 coppie sintetiche del branch duello, su ordine di vjt (#example 2026-10-30). Le risposte sono condivise fra piu insulti per disegno: nel gioco originale piu insulti hanno la stessa risposta. L'id e quello che finisce nei repertori su disco: i repertori che citano i vecchi id sintetici vengono filtrati via da duello.py.",
+  "_nota": "Coppie insulto -> risposta per duello.py. Testi italiani originali di The Secret of Monkey Island (LucasArts): sostituiscono le 25 coppie sintetiche del primo branch. Le risposte sono condivise fra piu insulti per disegno: nel gioco originale piu insulti hanno la stessa risposta. L'id e quello che finisce nei repertori su disco: i repertori che citano i vecchi id sintetici vengono filtrati via da duello.py.",
   "coppie": [
     {
       "id": "contadino",

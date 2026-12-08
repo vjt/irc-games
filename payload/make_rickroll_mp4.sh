@@ -10,8 +10,7 @@
 #
 # Output: rickroll.mp4 (1920x1080, ~45s). Deterministic, no network.
 #
-# HD since 2026-09-14 (vjt, #example: "240kb che minchia di video e'? dovrebbe
-# essere un bel rickroll in hd"). The size is the point as much as the picture:
+# HD, because the size is the point as much as the picture:
 # a 240 KB file answering a request for a 6 GB pack gives the gag away before
 # it plays. Black frames compress to nothing whatever the resolution, so the
 # reveal carries film grain — it is what makes an honestly-encoded HD file
