@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""scopa — la Scopa a 2, 3 o 4, dietro a gamebot.
-Richiesta di player (#example 2026-10-20), regole chiuse su #example lo stesso
-giorno: docs/scopa_spec.md.
+"""scopa — la Scopa a 2, 3 o 4, dietro al bot dei giochi.
+Regole: docs/scopa_spec.md.
 
 Stesso mazzo e stesso motore di tavolo della briscola (tavolo.py): lobby,
 `jo`, mani in query, timeout, abbandono, cambio nick, netsplit, ISON,
@@ -25,13 +24,14 @@ Le partite stanno in memoria: un riavvio le perde, in silenzio. Su disco solo
 la classifica storica (partite vinte per nick, per rete).
 
 CLI:
-  scopa.py --net azzurra daemon   il daemon
+  scopa.py --net <rete> daemon    il daemon (default IRCGAME_MAIN_NET)
   scopa.py scopes                 i canali risolti, con le opzioni
 Env (formato di BRISCOLA_NETS):
-  SCOPA_HOME  SCOPA_NICK
-  SCOPA_NETS=nome|log|fifo|#chan1:ops,#chan2
-  IRCGAME_TRUST='vjt *.example.org, vjt example.org'
-  IRCGAME_LOCKS=/var/run/app/ircgame
+  SCOPA_HOME (default: qui)  SCOPA_NICK (default gamebot)
+  SCOPA_NETS=nome|log|fifo|#chan1:ops,#chan2   (obbligatoria)
+  IRCGAME_TRUST='nick *.example.org, nick 2001:db8::42'   (o IRCGAME_TRUST_FILE)
+  IRCGAME_LOCKS=/var/run/ircgame   IRCGAME_MAIN_NET   IRCGAME_STAFF_SUFFIX
+  IRCGAME_FOREIGN_BOTS
 """
 import os
 import re
@@ -172,8 +172,8 @@ class Scopa(tavolo.Tavolo):
                 f"{LOBBY_S}s, da {MIN_PLAYERS} a {MAX_PLAYERS} giocatori.")
 
     def start_param(self, chan, nick, arg):
-        """Solo la soglia: niente «al meglio di N», la serie e' della briscola
-        (player 2026-10-20). Qualunque altro argomento: riga d'uso."""
+        """Solo la soglia: niente «al meglio di N», la serie e' della briscola.
+        Qualunque altro argomento: riga d'uso."""
         if not arg:
             return True, SOGLIE[0]
         if arg.isdigit() and int(arg) in SOGLIE:

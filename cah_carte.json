@@ -10,8 +10,8 @@
    "fonte": "https://github.com/ilario/Cards-Against-Humanity-ITA (cah-ita-espansione-cah42proj.tex), carte di http://cah42project.it",
    "licenza": "CC BY-NC-SA 2.0 IT"
   },
-  "bot": {
-   "nome": "Carte scritte da bot per Azzurra (2026-10-15)",
+  "extra": {
+   "nome": "Carte scritte per questo repo",
    "fonte": "irc-games",
    "licenza": "stessa del repo"
   }
@@ -830,413 +830,413 @@
    "pick": 1
   },
   {
-   "testo": "Il vero motivo per cui Azzurra è ancora in piedi: ___.",
-   "pack": "bot",
+   "testo": "Il vero motivo per cui questa rete IRC è ancora in piedi: ___.",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Nel 1999 su #roxybar si parlava solo di ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Cosa c'è nel cassetto della scrivania del sysadmin?",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Il segreto della carbonara perfetta è ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "___: la causa principale dei netsplit.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "L'ultima riga di log prima del crash diceva: ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Mia nonna su WhatsApp mi ha mandato ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Al posto del firewall abbiamo messo ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Il nuovo singolo di Sanremo parla di ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Che cosa ha portato il collega alla cena aziendale?",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Alla riunione di condominio si è discusso di ___ per tre ore.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "___: il motivo per cui l'oper mi ha killato.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
-   "testo": "Il prossimo gioco di gamebot sarà ___.",
-   "pack": "bot",
+   "testo": "Il prossimo gioco di questo bot sarà ___.",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Allegria! Il premio di stasera è ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Il commit si intitolava solo: «___».",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "La mia ex mi ha lasciato per ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Prima di andare in produzione, ricordati di ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Cosa trovi sotto il divano di un sistemista?",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "In Italia non si fanno riforme perché c'è ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Il primo comandamento di IRC: non nominare ___ invano.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Il bambino alla recita di Natale ha impersonato ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Ho chiamato il supporto tecnico e mi hanno consigliato ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Nel nuovo DPCM è vietato ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "La dieta mediterranea prevede ___ a colazione.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Su Telegram c'è un gruppo da 40mila persone dedicato a ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Il sacerdote ha benedetto ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "La mia password è ___ con un punto esclamativo in fondo.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Il nuovo trend su TikTok: ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Cosa è andato storto al matrimonio di mio cugino?",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Gesù è tornato, ma solo per ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Nel mio curriculum ho scritto «esperto in ___».",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "L'ultimo episodio di Un posto al sole: ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Cosa si dicono due bot IRC quando nessuno li guarda?",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "___ è la vera eredità del Novecento italiano.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Il sindaco ha inaugurato la rotonda dedicata a ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Su Wikipedia italiana stanno litigando da sei mesi su ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "L'oroscopo di oggi: attenzione a ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Per il mio funerale voglio ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Il motivo del ritardo di Trenitalia: ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Mamma, papà, devo dirvi una cosa: ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Il nuovo prodotto Apple: ___, a 1999 euro.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Nel 2026 l'intelligenza artificiale ci ha portato ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Il bidello della mia scuola nascondeva ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Cosa c'è nel pacco di Amazon che non ho ordinato?",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Lo slogan della nuova campagna elettorale: «Più ___ per tutti».",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
-   "testo": "La parola d'ordine per entrare su #example è ___.",
-   "pack": "bot",
+   "testo": "La parola d'ordine per entrare sul canale degli oper è ___.",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Su /dev/null finisce tutto, tranne ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Il manuale di Debian sconsiglia ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Ho fatto un corso di mindfulness e ho imparato ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Durante la messa il prete si è distratto per ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "___ e ___: la coppia del secolo.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 2
   },
   {
    "testo": "Ho mischiato ___ e ___ e ora la cucina è inagibile.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 2
   },
   {
    "testo": "Il nuovo reality di Canale 5: ___ contro ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 2
   },
   {
-   "testo": "Stasera su #example: ___ seguito da ___.",
-   "pack": "bot",
+   "testo": "Stasera in canale: ___ seguito da ___.",
+   "pack": "extra",
    "pick": 2
   },
   {
    "testo": "Prima ___, poi ___. Classico martedì.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 2
   },
   {
    "testo": "Il sistemista perfetto unisce ___ e ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 2
   },
   {
    "testo": "Ho trovato ___ dentro ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 2
   },
   {
    "testo": "Il mio terapeuta dice che ___ è colpa di ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 2
   },
   {
    "testo": "Il nuovo protocollo di rete: ___ over ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 2
   },
   {
    "testo": "A Natale ho regalato ___ a mia suocera, lei mi ha regalato ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 2
   },
   {
    "testo": "Nel cloud abbiamo migrato ___, purtroppo anche ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 2
   },
   {
    "testo": "La ricetta segreta del tiramisù: ___ e un po' di ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 2
   },
   {
    "testo": "Ho perso il lavoro per colpa di ___ e ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 2
   },
   {
    "testo": "Sul diario di scuola ho scritto: «Oggi ___».",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "L'ultimo desiderio del condannato: ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Il nostro datacenter è raffreddato con ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Mike Bongiorno, ultima domanda: cos'è ___?",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "La quarta legge della termodinamica: ___ si conserva sempre.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Perché sono sveglio alle quattro di notte?",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Il kernel panic è stato causato da ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Sul muro del bagno dell'autogrill c'era scritto ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Il mio primo ricordo di internet: ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Cosa porti su un'isola deserta?",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "La Madonna è apparsa e ha chiesto ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Il ministero ha stanziato due milioni per ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Il wifi dell'ospedale si chiama ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Il CEO ha annunciato ___ e poi si è dimesso.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Mio figlio da grande vuole fare ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Al pranzo della domenica, lo zio ha tirato fuori ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Stanotte ho sognato ___ e mi sono svegliato sudato.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Il bug non è un bug, è ___.",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   },
   {
    "testo": "Il vecchio oper, in punto di morte, sussurrò: «___».",
-   "pack": "bot",
+   "pack": "extra",
    "pick": 1
   }
  ],
@@ -4093,1348 +4093,1348 @@
   },
   {
    "testo": "Un netsplit alle tre di notte",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "rm -rf / lanciato da root con fiducia",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un oper ubriaco con la G-line facile",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La suocera che usa IRC",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un ping timeout esistenziale",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il server di posta che gira su un Pentium II",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Lo zio complottista con la licenza di pesca",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un vibratore con il Bluetooth e il firmware vecchio",
-   "pack": "bot",
+   "pack": "extra",
    "vm18": true
   },
   {
    "testo": "Una carbonara con la panna",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La panna nella carbonara, di nuovo",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il wifi di Trenitalia",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un DPCM letto alle 23:59",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un cinghiale romano sotto casa",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il mutuo trentennale a tasso variabile",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Mike Bongiorno in versione ologramma",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Allegria!",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il cesso dell'autogrill di Roncobilaccio",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il pandoro con la crema spalmato sul cane",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un'ernia del disco da tastiera",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Una backup mai testata",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La cronologia del browser di tuo padre",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il televoto di Sanremo",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un prete con troppa confidenza col vino da messa",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Babbo Natale in cassa integrazione",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un cassetto pieno di cavi seriali",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Debian merda",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il kernel ricompilato per sport",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il cugino che «ripara i computer»",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Una pensione da 480 euro",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il bonus monopattino",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un monopattino nel Tevere",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il Grande Fratello VIP, edizione ventisette",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il commercialista che sparisce ad aprile",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La dichiarazione dei redditi fatta col pallottoliere",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un crocifisso alimentato a criceto",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un criceto su una rotella collegato al datacenter",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il moto perpetuo a suon di bestemmie",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Porco dio in do minore",
-   "pack": "bot",
+   "pack": "extra",
    "vm18": true
   },
   {
    "testo": "Una novena recitata in Perl",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un'ostia senza glutine e senza Dio",
-   "pack": "bot",
+   "pack": "extra",
    "vm18": true
   },
   {
    "testo": "La Madonna di Medjugorje in videochiamata",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Padre Pio con il cellulare",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un rosario di cavi ethernet",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il mio ex che commenta ancora le mie storie",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Le storie Instagram di un assessore regionale",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un influencer che vende integratori di aria",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "L'aria di montagna in barattolo",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Una scoreggia in riunione su Teams",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il microfono acceso durante la scoreggia",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il pulsante «rispondi a tutti»",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Una mail con oggetto «URGENTE!!!»",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il collega che dice «ci sentiamo dopo» e non si sente mai più",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un PowerPoint di settantadue slide",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il team building con i bastoni da trekking",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La cena aziendale al sushi all you can eat",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Le cozze crude del lungomare",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un'intossicazione alimentare da tiramisù",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Gli spaghetti spezzati a metà",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "L'ananas sulla pizza",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il ketchup sulla pasta",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il caffè della macchinetta del reparto",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un caffè corretto alla sambuca alle otto del mattino",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La grappa del nonno da 70 gradi",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un amaro del Capo dopo la comunione",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il limoncello fatto in vasca da bagno",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "L'anima di un sistemista in un barattolo",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un sistemista che ha visto cose",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il sudore freddo prima di un reboot remoto",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un reboot remoto senza console",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il firewall configurato da un tirocinante",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il tirocinante che ora ha accesso root",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Una password scritta su un post-it",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Password123!",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il post-it sul monitor del direttore",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un monitor CRT da 21 pollici in braccio",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il modem a 56k che canta",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il suono del modem a 56k alle due di notte",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La bolletta Telecom del 1998",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Una connessione ISDN condivisa con il condominio",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un messaggio in segreteria di tua madre",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Tua madre che scopre IRC",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
-   "testo": "Tua madre su #example",
-   "pack": "bot"
+   "testo": "Tua madre in canale",
+   "pack": "extra"
   },
   {
    "testo": "Tre giorni senza dormire e un deploy di venerdì",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il deploy di venerdì pomeriggio",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La rollback che non funziona",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il DBA in ferie in Sardegna",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Una tabella senza chiave primaria",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "DROP TABLE utenti;",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il cronjob dimenticato del 2009",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un cronjob che manda mail a un morto",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un server sotto la scrivania che nessuno ha il coraggio di spegnere",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Lo stagista che stacca la spina sbagliata",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Una ciabatta elettrica con dodici stufette",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il condizionatore del datacenter in sciopero",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un piccione nel datacenter",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un nido di vespe nell'armadio rack",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il rack montato al contrario",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Dieci metri di cavo arrotolato come un serpente",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il cavo che funziona solo se lo tieni con la mano",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un'antenna fatta con la stagnola",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La stagnola sulla testa per i 5G",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un complottista con il 5G in casa",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "I rettiliani al comune di Roccacannuccia",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La sagra della porchetta",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Una porchetta intera nel bagagliaio",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il bagagliaio della Panda del nonno",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Una Panda 4x4 del 1987 con le gomme lisce",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "L'autovelox nascosto dietro la curva",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il vigile urbano che non perdona",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Una multa per sosta in doppia fila davanti alla chiesa",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La processione del santo patrono con la banda stonata",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il santo patrono che non fa più miracoli",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "San Gennaro che non si scioglie",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "I botti di Capodanno in mano a un dodicenne",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un dito in meno a Capodanno",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La tombola con la nonna che bara",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il panettone artigianale da 48 euro",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il cenone della vigilia che dura sei ore",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il parente che chiede «e la fidanzata?»",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La domanda «quando ti laurei?»",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Una laurea in Scienze della Comunicazione",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il master a pagamento in Social Media Management",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Lo stage non retribuito di diciotto mesi",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un contratto a chiamata",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il colloquio di lavoro con la domanda «dove ti vedi tra cinque anni?»",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Tra cinque anni, morto",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Una partita IVA forfettaria",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il commercialista che ride",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "L'Agenzia delle Entrate",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Una cartella esattoriale per 3 euro e 12 centesimi",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La coda alla posta con il numerino 847",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Lo SPID della nonna",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La nonna che ha capito lo SPID meglio di te",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il PIN del bancomat scritto sul bancomat",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un bonifico istantaneo a un principe nigeriano",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il principe nigeriano che ti scrive ancora",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Uno scam su Telegram con Elon Musk finto",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Le criptovalute di tuo cognato",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Tuo cognato che ti spiega la blockchain al pranzo di Pasqua",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un NFT di un gatto sotto il divano",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il gatto che vomita sulla tastiera",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il gatto che spegne il server camminando sul pulsante",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un cane che mangia il cavo di rete",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il cane del vicino che abbaia in Morse",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il vicino che fa il trapano la domenica alle otto",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il trapano a percussione dell'inferno",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "L'inferno dei sistemisti, dove tutto gira su Windows Server 2003",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Windows ME",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Clippy che ti giudica",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un BSOD durante la tesi",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La tesi salvata solo su chiavetta",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La chiavetta USB nella lavatrice",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La lavatrice che centrifuga come un Boeing",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un calzino orfano",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il mistero dei calzini scomparsi",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "I calzini bianchi con i sandali",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un tedesco in sandali a Rimini",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La Riviera romagnola ad agosto",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un ombrellone in quinta fila a 40 euro",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il bagnino che ti guarda male",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La piadina con la Nutella e il prosciutto insieme",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un pranzo di nozze con quattordici portate",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il sorbetto al limone fra il pesce e la carne",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il trenino al matrimonio sulle note di Raffaella Carrà",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La zia che balla sul tavolo",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Lo zio che fa il discorso ubriaco",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il prete che si è dimenticato il nome della sposa",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un divorzio in comunione dei beni",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "L'avvocato divorzista che ti dà del tu",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La custodia condivisa del gatto",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un'eredità di 12 euro e un trullo",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un trullo con l'Airbnb abusivo",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Gli Airbnb del centro di Firenze",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il turista che fa il bagno nella fontana di Trevi",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il centurione finto al Colosseo",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un selfie col centurione per venti euro",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Una gita scolastica a Gardaland",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La prof di matematica in discoteca",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il compito in classe copiato da ChatGPT",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "ChatGPT che inventa le fonti",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un'IA che bestemmia in canale",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un bot che fa il moderatore su un canale di quaranta persone",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un bot che si innamora di un altro bot",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il bot dell'impiccato",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Una suora da sparare",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Le suore del convento in sciopero",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Una suora con la mitraglietta",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il sesto comandamento in versione beta",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un confessionale con il wifi",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "L'acqua santa gassata",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Una benedizione via PEC",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La PEC che non arriva mai",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "L'ufficio protocollo chiuso per pausa caffè",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La pausa caffè di due ore e mezza",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il dipendente pubblico che timbra in mutande",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Le mutande della fortuna di Capodanno",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il reggiseno appeso al ventilatore",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Uno spogliarellista in pensione",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il calendario dei pompieri",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un camion dei pompieri in ritardo perché ha fame",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La frittata di cipolle della mamma di Fantozzi",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La Corazzata Potëmkin",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Novantadue minuti di applausi",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il ragionier Filini con la mongolfiera",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un megadirettore galattico",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il Mascetti che fa una supercazzola",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Una supercazzola prematurata con scappellamento a destra",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il Grande Lebowski in accappatoio",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un accappatoio rubato in un hotel a tre stelle",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "L'hotel con la piscina chiusa per lavori",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La piscina comunale con i cerotti che galleggiano",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un cerotto in bocca",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il dentista che ti fa domande mentre hai il trapano in bocca",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "L'anestesia che non fa effetto",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La sala d'attesa del pronto soccorso con il codice bianco",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il codice bianco da dodici ore",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un medico di base introvabile",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il ricettario della nonna con le dosi «quanto basta»",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Quanto basta",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il sale grosso nell'acqua della pasta, ma prima che bolla",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Gli italiani che spiegano la pizza agli americani",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La pizza col pollo e la salsa barbecue",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un americano a Roma con lo zaino davanti",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il napoletano che ti spiega il caffè",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il milanese che lavora anche a Ferragosto",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il romano che dice «daje» a un funerale",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il torinese che non ti saluta da trent'anni",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il barese che ti invita a pranzo e non puoi rifiutare",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il veneto che bestemmia con la grazia di un tenore",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Una bestemmia in dialetto bergamasco",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il dialetto che nessuno capisce tranne la nonna",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La nonna che ti mette cinque chili di sugo nel trolley",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il trolley pieno di provole",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il controllo all'aeroporto con la provola",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Ryanair con il bagaglio a mano da 40x20x25",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "L'applauso quando atterra l'aereo",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il pilota che bestemmia nell'altoparlante",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il treno regionale soppresso",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il capotreno che si è perso",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il Frecciarossa fermo a Orte per un'ora",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Orte",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Una panchina a Orte alle due di notte",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un ubriaco che recita Dante alla stazione",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il Purgatorio, ma con l'aria condizionata rotta",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il girone dei sistemisti che non fanno i backup",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un'interrogazione su Leopardi",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il passero solitario in un datacenter",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La siepe che esclude lo sguardo del firewall",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il dottor Divago",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il canone RAI nella bolletta della luce",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La bolletta della luce a mille euro",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Una stufa a pellet in un monolocale",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il monolocale a Milano da 1200 euro al mese",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il coinquilino che ruba lo yogurt",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Lo yogurt scaduto nel 2019",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il frigo dello studentato",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "L'odore del frigo dello studentato",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un esame da diciotto crediti",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un diciotto accettato con le lacrime",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il professore che non si presenta all'appello",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il fuoricorso del ventesimo anno",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Lo spritz di Campo Santa Margherita",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Uno spritz al Campari a colazione",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "L'apericena con le patatine molli",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "L'happy hour del lunedì triste",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il lunedì",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il lunedì dopo le ferie",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Le ferie in agosto con tutti gli altri",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "L'esodo estivo sull'A1",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "L'autogrill come luogo dell'anima",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il Camogli dell'autogrill",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Una fila di ottanta chilometri sul Brennero",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il Brennero chiuso per neve",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "I fiocchi di neve sopra un server rack",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il riscaldamento globale e la cotoletta",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La cotoletta alla milanese grande come un tombino",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un tombino che vola durante il temporale",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "L'allerta meteo arancione per tre gocce",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un ombrello rotto alla prima goccia",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un film porno con i sottotitoli in tedesco",
-   "pack": "bot",
+   "pack": "extra",
    "vm18": true
   },
   {
    "testo": "Il PornHub premium del dirigente",
-   "pack": "bot",
+   "pack": "extra",
    "vm18": true
   },
   {
    "testo": "Una webcam accesa durante la call",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La call che poteva essere una mail",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La mail che poteva essere un messaggio IRC",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un messaggio IRC che poteva essere un silenzio",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
-   "testo": "Il silenzio di #example",
-   "pack": "bot"
+   "testo": "Il silenzio del canale degli oper",
+   "pack": "extra"
   },
   {
    "testo": "Una /kill dettata dall'amore",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il /msg sbagliato alla persona sbagliata",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il ban per flood",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un excess flood alle quattro del mattino",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il buffer di irssi pieno di highlight",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un'esc+numero finita male",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Uno screen detached dal 2011",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il server di BNC che nessuno paga più",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un eggdrop con la memoria di un pesce",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un ircd scritto in C da un sedicenne",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un segfault in produzione",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il core dump grosso quanto l'Antartide",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il ticket chiuso con «non riproducibile»",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Funziona sulla mia macchina",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La documentazione scritta in latino",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il README che dice solo «TODO»",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un commento nel codice che dice «non toccare»",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Lo spaghetti code con la panna",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il refactor che dura da sei anni",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La riunione per decidere quando fare la riunione",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Agile, ma con la burocrazia di un ministero",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il product manager che ha scoperto l'IA",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La blockchain per gestire la spesa",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un frigorifero connesso a internet che ti spia",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Alexa che ascolta le bestemmie",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Siri che non capisce il calabrese",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un assistente vocale che risponde in dialetto",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "L'aggiornamento di Windows durante la presentazione",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il proiettore che non si collega mai al primo colpo",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un adattatore HDMI che nessuno ha",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un cassetto pieno di caricabatterie Nokia",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il Nokia 3310 indistruttibile",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Snake sul 3310",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un MMS del 2006",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il trillo",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Uno squillo e poi riattacchi",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La ricarica da cinque euro",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il credito residuo di 12 centesimi",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un SMS gratis di Natale",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La catena di Sant'Antonio",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il buongiornissimo con il caffè glitterato",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un gruppo WhatsApp di genitori",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La mamma di Gennaro che chiede i compiti alle 23",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La maestra in pensione con il profilo Facebook pubblico",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il vocale da sette minuti",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un vocale da sette minuti che inizia con «allora, niente»",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Il nulla cosmico",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "Un buco nero dentro il frigo",
-   "pack": "bot"
+   "pack": "extra"
   },
   {
    "testo": "La fine del mondo, ma di domenica",
-   "pack": "bot"
+   "pack": "extra"
   }
  ]
 }

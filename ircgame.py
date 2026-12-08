@@ -2,7 +2,7 @@
 
 Estratta da impiccato.py e sillabah.py (stesse righe, dove si poteva) per
 cah.py, che e' il primo a usarla. Gli altri giochi NON sono migrati: e' un
-passo a parte, dopo la review (player, 2026-10-15).
+passo a parte.
 
 Cosa c'e':
   load_nets()      il formato `nome|log|fifo|#chan1,#chan2 ; ...` di *_NETS
@@ -13,19 +13,34 @@ Cosa c'e':
   Tracker          dal bot.log: chi e' op, i modi di canale (+c), e gli
                    eventi di presenza (JOIN/PART/KICK/QUIT/NICK, netsplit)
   can_control()    chi apre/chiude i giochi sui canali guardati: op, vhost
-                   *.example.org, o la lista di fiducia (IRCGAME_TRUST)
+                   di staff (IRCGAME_STAFF_SUFFIX), o la lista di fiducia
+                   (IRCGAME_TRUST / IRCGAME_TRUST_FILE)
   ChannelLock      una partita per canale fra TUTTI i giochi (processi diversi):
                    un file per rete+canale sotto IRCGAME_LOCKS, con flock
   start_refusal()  il controllo prima di aprire una partita: lock libero e
-                   nessun GameBot (bot esterno) nel canale
+                   nessun bot di giochi esterno (IRCGAME_FOREIGN_BOTS) nel canale
   Outbox           la coda verso la FIFO: freno anti-flood, e sui canali +c
                    le righe escono senza codici (anche a posteriori, sul 404)
+
+Env comuni:
+  IRCGAME_MAIN_NET      la rete il cui stato non ha suffisso (`<gioco>_state.json`
+                        e non `<gioco>_state.<rete>.json`), e il default di
+                        `--net`. Default `main`.
+  IRCGAME_STAFF_SUFFIX  suffisso dei vhost di staff che comandano i canali
+                        guardati (es. `.staff.example.net`). Vuoto: nessuno.
+  IRCGAME_TRUST         `nick host-glob, nick host-glob, ...`
+  IRCGAME_TRUST_FILE    le stesse coppie, una per riga (`#` e righe vuote
+                        ignorate); si sommano a IRCGAME_TRUST.
+  IRCGAME_FOREIGN_BOTS  nick di bot di giochi esterni, separati da virgola:
+                        se uno e' nel canale, c'e' una sua partita. Vuoto: nessuno.
+  IRCGAME_LOCKS         la directory dei lucchetti per canale. Vuoto: spenti.
 """
 import fcntl
 import fnmatch
 import json
 import os
 import re
+import sys
 import time
 from collections import deque
 from pathlib import Path
@@ -34,17 +49,33 @@ from pathlib import Path
 # conta dentro i 512 della riga IRC (vedi impiccato.py).
 MAX_LINE = 380
 
+# La rete con lo stato senza suffisso: il nome storico dei file di stato, da
+# prima che i giochi fossero multi rete. Rinominarli perderebbe le classifiche.
+MAIN_NET = os.environ.get("IRCGAME_MAIN_NET", "").strip() or "main"
 
-def load_nets(env, default, state_base, home):
+
+def require_env(name, hint=""):
+    """Il valore di una variabile senza default sensato, o l'uscita con una
+    riga che la nomina."""
+    value = os.environ.get(name, "").strip()
+    if not value:
+        sys.exit(f"{name} is required{': ' + hint if hint else ''}")
+    return value
+
+
+def state_suffix(net):
+    """`""` per MAIN_NET, `.<rete>` per le altre."""
+    return "" if net == MAIN_NET else f".{net}"
+
+
+def load_nets(env, state_base, home):
     """`env` nel formato di SUORE_NETS/IMPICCATO_NETS/SILLABAH_NETS:
 
         nome|path/bot.log|path/bot.send|#chan1,#chan2 ; nome2|...
 
-    Vuoto: `default`. Lo stato di ogni rete e' `<state_base>.<rete>.json`
-    sotto `home`, tranne 'azzurra' che non ha suffisso."""
-    raw = os.environ.get(env, "").strip()
-    if not raw:
-        return default
+    Obbligatoria. Lo stato di ogni rete e' `<state_base>.<rete>.json` sotto
+    `home`, tranne MAIN_NET che non ha suffisso."""
+    raw = require_env(env, "nome|log|fifo|#chan1,#chan2 ; nome2|...")
     nets = {}
     for record in filter(None, (r.strip() for r in raw.split(";"))):
         parts = [p.strip() for p in record.split("|")]
@@ -54,9 +85,8 @@ def load_nets(env, default, state_base, home):
         chans = {c.strip().lower() for c in chanspec.split(",") if c.strip()}
         if not chans:
             raise SystemExit(f"{env}: la rete {name!r} non ha canali")
-        suffix = "" if name == "azzurra" else f".{name}"
         nets[name] = {"log": Path(log), "fifo": Path(fifo), "chans": chans,
-                      "state": Path(home) / f"{state_base}{suffix}.json"}
+                      "state": Path(home) / f"{state_base}{state_suffix(name)}.json"}
     return nets
 
 
@@ -133,16 +163,19 @@ def fifo_write(fifo, line):
         os.close(fd)
 
 
-# Chi comanda i giochi sui canali "guardati da ops" (#example, player
-# 2026-10-15): un chanop del canale, un vhost *.example.org (staff., helper.,
-# sonic., localop., void., devel. — non `example.org` nudo, che e' dei
-# servizi), o una coppia nick + host-glob della lista di fiducia.
-CONTROL_SUFFIX = ".example.org"
+# Chi comanda i giochi sui canali "guardati da ops": un chanop del canale, un
+# vhost di staff della rete (quelli che finiscono in IRCGAME_STAFF_SUFFIX: il
+# dominio nudo, di solito dei servizi, no), o una coppia nick + host-glob
+# della lista di fiducia. Senza IRCGAME_STAFF_SUFFIX nessun vhost basta.
+CONTROL_SUFFIX = os.environ.get("IRCGAME_STAFF_SUFFIX", "").strip().strip(".").casefold()
+CONTROL_SUFFIX = f".{CONTROL_SUFFIX}" if CONTROL_SUFFIX else ""
 
 
 def staff_host(host):
-    """Il vhost finisce in `.example.org`, senza distinguere maiuscole:
-    `example.org` nudo ed `evilexample.org` no."""
+    """Il vhost finisce in CONTROL_SUFFIX, senza distinguere maiuscole: il
+    dominio nudo e `evil<dominio>` no. CONTROL_SUFFIX vuoto: mai."""
+    if not CONTROL_SUFFIX:
+        return False
     return (host or "").casefold().rstrip(".").endswith(CONTROL_SUFFIX)
 
 
@@ -158,8 +191,36 @@ def parse_trust(raw):
     return out
 
 
+def read_list_file(path):
+    """Un file di voci, una per riga: `#` apre un commento, le righe vuote non
+    contano. Un file che non si legge ferma il sidecar: una lista persa in
+    silenzio e' peggio di un errore all'avvio."""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except OSError as e:
+        sys.exit(f"{path}: {e}")
+    return [ln for ln in (raw.split("#", 1)[0].strip() for raw in text.splitlines()) if ln]
+
+
 def load_trust(env="IRCGAME_TRUST"):
-    return parse_trust(os.environ.get(env, ""))
+    """Le coppie di IRCGAME_TRUST piu' quelle del file in IRCGAME_TRUST_FILE."""
+    items = [os.environ.get(env, "")]
+    path = os.environ.get(f"{env}_FILE", "").strip()
+    if path:
+        items += read_list_file(path)
+    return parse_trust(",".join(i for i in items if i.strip()))
+
+
+def nick_aliases(env):
+    """`alias=nick,alias=nick` dall'env `env` -> {alias casefold: nick}: i nick
+    alternativi della stessa persona, che contano come quello principale."""
+    out = {}
+    for item in filter(None, (i.strip() for i in os.environ.get(env, "").split(","))):
+        alias, sep, nick = (x.strip() for x in item.partition("="))
+        if not sep or not alias or not nick:
+            sys.exit(f"{env}: voce malformata {item!r} — serve alias=nick")
+        out[alias.casefold()] = nick
+    return out
 
 
 def trusted(nick, host, trust):
@@ -171,8 +232,8 @@ def trusted(nick, host, trust):
 
 
 def can_control(tracker, chan, nick, host, trust=()):
-    """Apre/chiude un gioco su un canale guardato: chanop (+o) li', vhost
-    *.example.org, o nick+host in `trust` (l'host dal prefisso del PRIVMSG)."""
+    """Apre/chiude un gioco su un canale guardato: chanop (+o) li', vhost di
+    staff, o nick+host in `trust` (l'host dal prefisso del PRIVMSG)."""
     return tracker.is_op(nick, chan) or staff_host(host) or trusted(nick, host, trust)
 
 
@@ -301,11 +362,12 @@ class Tracker:
         return None
 
 
-# --- una partita per canale, fra giochi diversi (player 2026-10-15) ------------
+# --- una partita per canale, fra giochi diversi -----------------------------------
 
-# Bot di giochi non nostri: se e' nel canale, c'e' una sua partita (GameBot
-# entra su invito e se ne va a fine partita). nick casefold -> nome da dire.
-FOREIGN_GAMEBOTS = {"gamebot": "GameBot"}
+# Bot di giochi non nostri: se e' nel canale, c'e' una sua partita (un bot del
+# genere entra su invito e se ne va a fine partita). nick casefold -> nome da dire.
+FOREIGN_GAMEBOTS = {n.strip().casefold(): n.strip()
+                    for n in os.environ.get("IRCGAME_FOREIGN_BOTS", "").split(",") if n.strip()}
 
 
 def busy_line(name):
@@ -313,7 +375,7 @@ def busy_line(name):
 
 
 class ChannelLock:
-    """Il lucchetto per canale condiviso da tutti i giochi della jail, che sono
+    """Il lucchetto per canale condiviso da tutti i giochi della macchina, che sono
     processi diversi: un file `<rete>.<canale>` sotto `root` (IRCGAME_LOCKS),
     tenuto con flock(LOCK_EX) per tutta la partita. Dentro: gioco, pid, inizio
     (per chi viene rifiutato e per chi guarda a mano).
@@ -393,7 +455,7 @@ class ChannelLock:
 
 def start_refusal(lock, tracker, chan, now=None):
     """Prima di aprire una partita in `chan`: None e il lucchetto preso, o la
-    riga di rifiuto. Un GameBot nel canale conta come partita in corso; si
+    riga di rifiuto. Un bot di FOREIGN_GAMEBOTS nel canale e' una partita; si
     guarda prima di prendere il lucchetto, cosi' un rifiuto non lo tiene."""
     here = tracker.members.get(chan.casefold(), set())
     for nick, name in FOREIGN_GAMEBOTS.items():

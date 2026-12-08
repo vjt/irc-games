@@ -1,5 +1,6 @@
-"""Una partita per canale fra giochi diversi (player 2026-10-15): il
-lucchetto di ircgame fra processi, il pid morto, GameBot nel canale, e i tre
+"""Una partita per canale fra giochi diversi: il
+lucchetto di ircgame fra processi, il pid morto, un bot di giochi esterno
+(IRCGAME_FOREIGN_BOTS) nel canale, e i tre
 giochi (CaH, Trivial, Sillabah) che si rifiutano a vicenda."""
 import json
 import os
@@ -8,6 +9,8 @@ import signal
 import subprocess
 import sys
 import textwrap
+
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import cah as C  # noqa: E402
@@ -29,7 +32,7 @@ def holder_process(root, chan="#t", game="Altro"):
         import sys, time
         sys.path.insert(0, {HERE!r})
         import ircgame
-        l = ircgame.ChannelLock("azzurra", {game!r}, {str(root)!r})
+        l = ircgame.ChannelLock("main", {game!r}, {str(root)!r})
         assert l.acquire({chan!r}) is None
         print("preso", flush=True)
         time.sleep(60)
@@ -40,79 +43,84 @@ def holder_process(root, chan="#t", game="Altro"):
 
 
 def test_contesa_fra_due_istanze(tmp_path):
-    a = G.ChannelLock("azzurra", "Trivial", tmp_path)
-    b = G.ChannelLock("azzurra", "Sillabah", tmp_path)
+    a = G.ChannelLock("main", "Trivial", tmp_path)
+    b = G.ChannelLock("main", "Sillabah", tmp_path)
     assert a.acquire("#T") is None
     assert a.acquire("#t") is None                  # gia' suo: ok
     assert b.acquire("#t") == "Trivial"
     assert b.acquire("#altro") is None              # altro canale, libero
-    assert G.ChannelLock("ircnet", "X", tmp_path).acquire("#t") is None  # altra rete
+    assert G.ChannelLock("other", "X", tmp_path).acquire("#t") is None  # altra rete
     a.release("#t")
     assert b.acquire("#t") is None
-    d = json.loads((tmp_path / "azzurra.#t").read_text())
+    d = json.loads((tmp_path / "main.#t").read_text())
     assert d["game"] == "Sillabah" and d["pid"] == os.getpid()
 
 
 def test_contesa_fra_processi_e_pid_morto(tmp_path):
     p = holder_process(tmp_path)
     try:
-        me = G.ChannelLock("azzurra", "Trivial", tmp_path)
+        me = G.ChannelLock("main", "Trivial", tmp_path)
         assert me.acquire("#t") == "Altro"
     finally:
         p.send_signal(signal.SIGKILL)               # crash, niente release
         p.wait()
     # il file resta, col pid morto dentro: il lucchetto si riprende
-    assert json.loads((tmp_path / "azzurra.#t").read_text())["pid"] == p.pid
+    assert json.loads((tmp_path / "main.#t").read_text())["pid"] == p.pid
     assert me.acquire("#t") is None
-    assert json.loads((tmp_path / "azzurra.#t").read_text())["pid"] == os.getpid()
+    assert json.loads((tmp_path / "main.#t").read_text())["pid"] == os.getpid()
 
 
 def test_lucchetto_spento_senza_root(tmp_path, monkeypatch):
     monkeypatch.delenv("IRCGAME_LOCKS", raising=False)
-    a, b = G.ChannelLock("azzurra", "A"), G.ChannelLock("azzurra", "B")
+    a, b = G.ChannelLock("main", "A"), G.ChannelLock("main", "B")
     assert a.acquire("#t") is None and b.acquire("#t") is None
 
 
 def test_sync_molla_e_riprende(tmp_path):
-    a = G.ChannelLock("azzurra", "Trivial", tmp_path)
-    b = G.ChannelLock("azzurra", "Sillabah", tmp_path)
+    a = G.ChannelLock("main", "Trivial", tmp_path)
+    b = G.ChannelLock("main", "Sillabah", tmp_path)
     a.sync({"#t": {}})                              # partita ripresa da disco
     assert b.acquire("#t") == "Trivial"
     a.sync({})                                      # partita finita
     assert b.acquire("#t") is None
 
 
-def test_gamebot_nel_canale(tmp_path):
-    t, lock = G.Tracker(), G.ChannelLock("azzurra", "Trivial", tmp_path)
-    t.feed(L(":srv 353 Mike = #t :@op GameBot uno"))
-    t.feed(L(":srv 366 Mike #t :End"))
-    assert G.start_refusal(lock, t, "#t") == "C'è già una partita di GameBot in corso."
+@pytest.fixture
+def foreign(monkeypatch):
+    monkeypatch.setattr(G, "FOREIGN_GAMEBOTS", {"triviabot": "TriviaBot"})
+
+
+def test_gamebot_nel_canale(tmp_path, foreign):
+    t, lock = G.Tracker(), G.ChannelLock("main", "Trivial", tmp_path)
+    t.feed(L(":srv 353 gamebot = #t :@op TriviaBot uno"))
+    t.feed(L(":srv 366 gamebot #t :End"))
+    assert G.start_refusal(lock, t, "#t") == "C'è già una partita di TriviaBot in corso."
     assert not lock.held                            # il rifiuto non tiene il lucchetto
-    t.feed(L(":GameBot!g@h PART #t :fine"))
+    t.feed(L(":TriviaBot!g@h PART #t :fine"))
     assert G.start_refusal(lock, t, "#t") is None
     lock.release("#t")
-    t.feed(L(":GameBot!g@h JOIN :#t"))
-    assert "GameBot" in G.start_refusal(lock, t, "#t")
-    t.feed(L(":GameBot!g@h QUIT :bye"))
+    t.feed(L(":TriviaBot!g@h JOIN :#t"))
+    assert "TriviaBot" in G.start_refusal(lock, t, "#t")
+    t.feed(L(":TriviaBot!g@h QUIT :bye"))
     assert G.start_refusal(lock, t, "#t") is None
 
 
 # --- i giochi veri --------------------------------------------------------------
 
 def cah(tmp_path):
-    return C.Cah("azzurra", "/dev/null", "", tmp_path / "c.json", {"#t"},
+    return C.Cah("main", "/dev/null", "", tmp_path / "c.json", {"#t"},
                  (["Uno ___."], [f"b{i}" for i in range(40)]),
                  rng=random.Random(1), locks=tmp_path / "locks")
 
 
 def trivial(tmp_path):
-    return I.Impiccato("azzurra", "/dev/null", "", tmp_path / "i.json", {"#t"},
+    return I.Impiccato("main", "/dev/null", "", tmp_path / "i.json", {"#t"},
                        [{"q": "Domanda?", "a": "Risposta", "cat": "t"}], talk=False,
                        locks=tmp_path / "locks")
 
 
 def sillabah(tmp_path):
-    return S.Sillabah("azzurra", "/dev/null", "", tmp_path / "s.json", {"#t"},
+    return S.Sillabah("main", "/dev/null", "", tmp_path / "s.json", {"#t"},
                       S.Dizionario(["riso", "rima"]), talk=False,
                       rng=random.Random(1), locks=tmp_path / "locks")
 
@@ -138,14 +146,14 @@ def test_giochi_si_rifiutano_a_vicenda(tmp_path):
     assert s.handle("b", "#t", "!sillabah", now=6) is True
 
 
-def test_gamebot_ferma_i_nostri(tmp_path):
+def test_gamebot_ferma_i_nostri(tmp_path, foreign):
     c = cah(tmp_path)
-    c.track(L(":srv 353 gamebot = #t :GameBot a"))
+    c.track(L(":srv 353 gamebot = #t :TriviaBot a"))
     c.track(L(":srv 366 gamebot #t :End"))
     c.handle("a", "#t", "!cah", now=0)
     assert "#t" not in c.games
-    assert c.sent[-1] == ("#t", "C'è già una partita di GameBot in corso.")
+    assert c.sent[-1] == ("#t", "C'è già una partita di TriviaBot in corso.")
     q = trivial(tmp_path)
-    q.track(L(":GameBot!g@h JOIN :#t"))
+    q.track(L(":TriviaBot!g@h JOIN :#t"))
     q.handle("b", "#t", "!trivial t", now=1)
-    assert q.game("#t") is None and "GameBot" in q.sent[-1][1]
+    assert q.game("#t") is None and "TriviaBot" in q.sent[-1][1]

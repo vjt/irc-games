@@ -66,14 +66,14 @@ def test_insulti_veri_almeno_venti():
     # battuta para sia il contadino sia la mungitura di Carla). Il vecchio
     # divieto sulle firme Monkey Island e l'unicita su tutti i testi
     # appartenevano alla politica "testo originale" del primo branch,
-    # sostituita dai testi MI veri su ordine di vjt (#example 2026-10-30).
+    # sostituita dai testi MI veri.
     assert len({c["insulto"] for c in coppie}) == len(coppie)
 
 
 def test_ogni_riga_sta_in_una_riga_irc():
     for c in D.load_coppie():
         for t in (c["insulto"], c["risposta"]):
-            line = f"PRIVMSG #example :🛡️ \x02UnNickLungo\x02: «{t}»"
+            line = f"PRIVMSG #games :🛡️ \x02UnNickLungo\x02: «{t}»"
             assert len(line.encode()) < 400, t
 
 
@@ -525,9 +525,9 @@ def test_stats_per_la_pagina(tmp_path):
 
 
 def test_stats_path_col_nome_vero(tmp_path):
-    g = D.Duello("ircnet", "/dev/null", "", tmp_path / "duello_state.ircnet.json",
+    g = D.Duello("other", "/dev/null", "", tmp_path / "duello_state.other.json",
                  {"#t"}, COPPIE, rng=random.Random(1))
-    assert g.stats_path.name == "duello_stats.ircnet.json"
+    assert g.stats_path.name == "duello_stats.other.json"
 
 
 def test_insulto_monouso_per_duello(tmp_path):

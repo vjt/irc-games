@@ -53,10 +53,10 @@ def chan_lines(g, chan="#t"):
 
 def test_carte_vere():
     nere, bianche = C.load_carte()
-    for pack, nn, nb in (("ita", 90, 458), ("cah42", 71, 219), ("bot", 82, 335)):
+    for pack, nn, nb in (("ita", 90, 458), ("cah42", 71, 219), ("extra", 82, 335)):
         assert sum(c["pack"] == pack for c in nere) == nn, pack
         assert sum(c["pack"] == pack for c in bianche) == nb, pack
-    for pack in ("ita", "cah42", "bot"):
+    for pack in ("ita", "cah42", "extra"):
         testi = [c["testo"] for c in bianche if c["pack"] == pack]
         assert len(set(testi)) == len(testi), pack
     assert all(c["testo"].strip() and "\\" not in c["testo"] for c in nere + bianche)
@@ -100,12 +100,12 @@ def test_pack_sconosciuto_o_vuoto(tmp_path):
 
 
 def test_load_nets_pack(monkeypatch):
-    monkeypatch.setenv("CAH_NETS", "azzurra|/l|/f|#example,#example:bot+ita")
+    monkeypatch.setenv("CAH_NETS", "main|/l|/f|#games,#Staff:extra+ita")
     monkeypatch.delenv("CAH_PACKS", raising=False)
-    chans = C.load_nets()["azzurra"]["chans"]
-    assert chans == {"#example": C.DEFAULT_PACKS, "#example": ("bot", "ita")}
+    chans = C.load_nets()["main"]["chans"]
+    assert chans == {"#games": C.DEFAULT_PACKS, "#staff": ("extra", "ita")}
     monkeypatch.setenv("CAH_PACKS", "cah42")
-    assert C.load_nets()["azzurra"]["chans"]["#example"] == ("cah42",)
+    assert C.load_nets()["main"]["chans"]["#games"] == ("cah42",)
 
 
 def test_pick_tre(tmp_path):
@@ -157,8 +157,8 @@ def test_stop_only_starter_or_op(tmp_path):
     g, st = partita(tmp_path)
     g.handle("b", "#t", "!cah stop", now=61)
     assert "#t" in g.games
-    g.track(L(":srv 353 Mike = #t :@b c"))
-    g.track(L(":srv 366 Mike #t :End"))
+    g.track(L(":srv 353 gamebot = #t :@b c"))
+    g.track(L(":srv 366 gamebot #t :End"))
     g.handle("b", "#t", "!cah stop", now=62)
     assert "#t" not in g.games
 
@@ -261,7 +261,7 @@ def test_04_ison_removes_offline_now(tmp_path):
     g.handle("c", "#t", "!play 1", now=61)
     g.tick(now=60 + C.PLAY_S)
     assert g.ison and g.ison[0] == {"d": "#t"}
-    g.track(L(":srv 303 Mike :"), now=151)       # d non e' online
+    g.track(L(":srv 303 gamebot :"), now=151)       # d non e' online
     assert "d" not in st["players"]
     assert not g.ison
 
@@ -271,7 +271,7 @@ def test_04_ison_online_stays(tmp_path):
     g.handle("b", "#t", "!play 1", now=61)
     g.handle("c", "#t", "!play 1", now=61)
     g.tick(now=60 + C.PLAY_S)
-    g.track(L(":srv 303 Mike :d"), now=151)
+    g.track(L(":srv 303 gamebot :d"), now=151)
     assert "d" in st["players"]
 
 
@@ -373,7 +373,7 @@ def test_11_netsplit_absent_not_removed(tmp_path):
     g, st = partita(tmp_path)
     g.handle("b", "#t", "!play 1", now=61)
     g.handle("c", "#t", "!play 1", now=61)
-    g.track(L(":d!x@h QUIT :example.org example.org"), now=62)
+    g.track(L(":d!x@h QUIT :irc.example.net hub.example.net"), now=62)
     assert "d" in st["players"]
     assert st["phase"] == "judge", "non si aspetta chi e' nello split"
     assert "d" not in st["missed"]
@@ -384,7 +384,7 @@ def test_11_netsplit_absent_not_removed(tmp_path):
 
 def test_11_netsplit_czar_voids(tmp_path):
     g, st = partita(tmp_path)
-    g.track(L(":a!x@h QUIT :example.org example.org"), now=62)
+    g.track(L(":a!x@h QUIT :irc.example.net hub.example.net"), now=62)
     assert "a" in st["players"] and g.czar(st) == "b" and st["round"] == 2
 
 
@@ -486,7 +486,7 @@ def test_help_and_status(tmp_path, text):
     assert chan_lines(g)
 
 
-# --- finestra vm18 e canali guardati (#example, player 2026-10-15) ------------
+# --- finestra vm18 e canali guardati (#lobby) ------------
 
 VM_NERE = ([{"testo": f"Nera {i} ___.", "pack": "p"} for i in range(3)]
            + [{"testo": f"Nera vm18 {i} ___.", "pack": "p", "vm18": True} for i in range(3)])
@@ -582,14 +582,14 @@ def test_parse_opts():
 
 
 def test_load_nets_opzioni(monkeypatch):
-    monkeypatch.setenv("CAH_NETS", "azzurra|/l|/f|#example:ita+cah42:vm18=22-9:ops,#example:ita")
-    cfg = C.load_nets()["azzurra"]
-    assert cfg["chans"] == {"#example": ("ita", "cah42"), "#example": ("ita",)}
-    assert cfg["opts"] == {"#example": {"vm18": (22, 9), "ops": True}, "#example": {}}
+    monkeypatch.setenv("CAH_NETS", "main|/l|/f|#lobby:ita+cah42:vm18=22-9:ops,#games:ita")
+    cfg = C.load_nets()["main"]
+    assert cfg["chans"] == {"#lobby": ("ita", "cah42"), "#games": ("ita",)}
+    assert cfg["opts"] == {"#lobby": {"vm18": (22, 9), "ops": True}, "#games": {}}
 
 
-TRUST = (("vjt", "*.example.org"), ("vjt", "2001:db8::1"),
-         ("vjt", "example.org"))
+TRUST = (("alice", "*.example.org"), ("alice", "2001:db8::42"),
+         ("alice", "trusted.example.com"))
 
 
 def ops_chan(tmp_path):
@@ -606,8 +606,8 @@ def test_ops_non_op_non_apre(tmp_path):
 
 def test_ops_op_apre_tutti_giocano_solo_op_chiude(tmp_path):
     g = ops_chan(tmp_path)
-    g.track(L(":srv 353 Mike = #i :@a b c d"))
-    g.track(L(":srv 366 Mike #i :End"))
+    g.track(L(":srv 353 gamebot = #i :@a b c d"))
+    g.track(L(":srv 366 gamebot #i :End"))
     st = apri(g)
     assert st["phase"] == "play" and len(st["players"]) == 4
     g.track(L(":a!x@h MODE #i -o a"))       # lo starter senza @ non chiude piu'
@@ -618,31 +618,32 @@ def test_ops_op_apre_tutti_giocano_solo_op_chiude(tmp_path):
     assert "#i" not in g.games
 
 
-def test_ops_host_azzurra_chat(tmp_path):
+def test_ops_host_di_staff(tmp_path, monkeypatch):
+    monkeypatch.setattr(C.ircgame, "CONTROL_SUFFIX", ".example.net")
     g = ops_chan(tmp_path)
-    g.handle("morph", "#i", "!cah", now=0, host="example.org")
+    g.handle("morph", "#i", "!cah", now=0, host="staff.example.net")
     assert "#i" in g.games
-    g.handle("h", "#i", "!cah stop", now=1, host="example.org")
+    g.handle("h", "#i", "!cah stop", now=1, host="Foo.HELPER.Example.Net")
     assert "#i" not in g.games
-    for i, host in enumerate(("example.org", "evilexample.org",
-                              "example.org.evil.org")):
+    for i, host in enumerate(("example.net", "evilexample.net",
+                              "staff.example.net.evil.org")):
         g.handle("e", "#i", "!cah", now=2 + i, host=host)
         assert "#i" not in g.games, host
 
 
 def test_ops_trusted_nick_e_host(tmp_path):
     g = ops_chan(tmp_path)
-    g.handle("vjt", "#i", "!cah", now=0, host="example.org")
+    g.handle("alice", "#i", "!cah", now=0, host="home.Example.org")
     assert "#i" in g.games
-    g.handle("VJT", "#i", "!cah stop", now=1, host="example.org")
+    g.handle("ALICE", "#i", "!cah stop", now=1, host="trusted.example.com")
     assert "#i" not in g.games
-    g.handle("vjt", "#i", "!cah", now=2, host="evil.example")      # host sbagliato
-    g.handle("mallory", "#i", "!cah", now=3, host="example.org")  # nick sbagliato
+    g.handle("alice", "#i", "!cah", now=2, host="evil.example")      # host sbagliato
+    g.handle("mallory", "#i", "!cah", now=3, host="x.example.org")  # nick sbagliato
     assert "#i" not in g.games
 
 
 def test_ops_righe_pulite():
-    """#example e' pubblico: nessuna bestemmia nelle righe del gioco."""
+    """#lobby e' pubblico: nessuna bestemmia nelle righe del gioco."""
     import re as _re
     src = open(C.__file__, encoding="utf-8").read()
     assert not _re.search(r"(?i)\b(dio|madonna|cristo|porco|porca|cazz|stronz)", src)
@@ -698,7 +699,7 @@ def test_vm18_help_dice_la_fascia(tmp_path):
     assert chan_lines(g, "#i")[-1].endswith("carte vm18 solo dalle 22 alle 9")
 
 
-# --- jo / pl / NOTICE (player 2026-10-15) --------------------------------------
+# --- jo / pl / NOTICE --------------------------------------
 
 def test_jo_solo_a_tavolo_aperto(tmp_path):
     g = nuovo(tmp_path)

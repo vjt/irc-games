@@ -1,10 +1,10 @@
-"""tavolo — il motore di tavolo comune ai giochi di carte di gamebot.
+"""tavolo — il motore di tavolo comune ai giochi di carte.
 
 Estratto da briscola.py quando e' arrivata la scopa (stesso mazzo, stesso
 tavolo: docs/scopa_spec.md). Qui c'e' quello che non dipende dalle regole:
 
   le carte         SEMI, mazzo(), nome(), bold()
-  load_nets()      *_NETS con le opzioni per canale (`#example:ops`)
+  load_nets()      *_NETS con le opzioni per canale (`#canale:ops`)
   Tavolo           lobby (`jo`, max 4), posti e coppie, giocate `pl N` in
                    canale / query / NOTICE, timeout di turno con ISON,
                    abbandono, cambio nick, netsplit, 404/+c/+m, lucchetto per
@@ -63,14 +63,10 @@ def parse_opts(game, chan, raw):
 
 
 def load_nets(game, env, repo):
-    """Come ircgame.load_nets, con le opzioni per canale (`#example:ops`) in
+    """Come ircgame.load_nets, con le opzioni per canale (`#canale:ops`) in
     `opts`, {canale: {...}}, e i canali senza opzioni in `chans`. Lo stato e'
     `<game>_state[.<rete>].json`."""
-    nets = ircgame.load_nets(
-        env, {"azzurra": {"log": repo / "bot.log", "fifo": repo / "bot.send",
-                          "chans": {"#example"},
-                          "state": repo / f"{game}_state.json"}},
-        f"{game}_state", repo)
+    nets = ircgame.load_nets(env, f"{game}_state", repo)
     for cfg in nets.values():
         chans, opts = set(), {}
         for spec in cfg["chans"]:
@@ -102,7 +98,7 @@ class Tavolo:
     CMD = "!tavolo"             # il comando da dire nelle righe
     CMD_PAT = None              # `!gioco [sub] [arg]`
     HELP = ""
-    BOT_NICK = "gamebot"
+    BOT_NICK = "gamebot"         # la sottoclasse lo prende dal suo *_NICK
     LOBBY_S = 60                # attesa giocatori all'apertura, e a partita muta
     TURN_S = 90                 # per giocata
     PAUSA_S = 10                # fra una mano (partita, smazzata) e l'altra
@@ -554,7 +550,7 @@ class Tavolo:
 
 def main(cls, nets_fn):
     argv = sys.argv[1:]
-    net = "azzurra"
+    net = ircgame.MAIN_NET
     if "--net" in argv:
         i = argv.index("--net")
         net = argv[i + 1]

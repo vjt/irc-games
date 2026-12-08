@@ -4,6 +4,8 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import pytest  # noqa: E402
+
 import ircgame as G  # noqa: E402
 
 
@@ -12,18 +14,26 @@ def L(s):
 
 
 def test_load_nets(monkeypatch, tmp_path):
-    monkeypatch.setenv("X_NETS", "azzurra|/a.log|/a.send|#A,#b ; ircnet|/i.log|/i.send|#c")
-    n = G.load_nets("X_NETS", {}, "x_state", tmp_path)
-    assert n["azzurra"]["chans"] == {"#a", "#b"}
-    assert n["azzurra"]["state"] == tmp_path / "x_state.json"
-    assert n["ircnet"]["state"] == tmp_path / "x_state.ircnet.json"
+    monkeypatch.setenv("X_NETS", "main|/a.log|/a.send|#A,#b ; other|/i.log|/i.send|#c")
+    n = G.load_nets("X_NETS", "x_state", tmp_path)
+    assert n["main"]["chans"] == {"#a", "#b"}
+    assert n["main"]["state"] == tmp_path / "x_state.json"
+    assert n["other"]["state"] == tmp_path / "x_state.other.json"
+    monkeypatch.setattr(G, "MAIN_NET", "other")
+    n = G.load_nets("X_NETS", "x_state", tmp_path)
+    assert n["main"]["state"] == tmp_path / "x_state.main.json"
+    assert n["other"]["state"] == tmp_path / "x_state.json"
+
+
+def test_load_nets_obbligatoria(monkeypatch, tmp_path):
     monkeypatch.setenv("X_NETS", "")
-    assert G.load_nets("X_NETS", {"d": 1}, "x", tmp_path) == {"d": 1}
+    with pytest.raises(SystemExit, match="X_NETS is required"):
+        G.load_nets("X_NETS", "x", tmp_path)
 
 
 def test_privmsg_pat():
-    m = G.PRIVMSG_PAT.search(L(":vjt!~a@host PRIVMSG gamebot :!play 3"))
-    assert m["nick"] == "vjt" and m["target"] == "gamebot" and m["text"] == "!play 3"
+    m = G.PRIVMSG_PAT.search(L(":alice!~a@host PRIVMSG gamebot :!play 3"))
+    assert m["nick"] == "alice" and m["target"] == "gamebot" and m["text"] == "!play 3"
     assert G.PRIVMSG_PAT.search("12:00:00 > PRIVMSG #t :nostra") is None
 
 
@@ -45,21 +55,21 @@ def test_json_roundtrip(tmp_path):
 
 def test_tracker_names_ops_voices():
     t = G.Tracker()
-    t.feed(L(":srv 353 Mike = #T :Mike @Op +Voce altro"))
-    assert t.feed(L(":srv 366 Mike #T :End of /NAMES list.")) == ("names", "#t")
-    assert t.members["#t"] == {"mike", "op", "voce", "altro"}
+    t.feed(L(":srv 353 gamebot = #T :gamebot @Op +Voce altro"))
+    assert t.feed(L(":srv 366 gamebot #T :End of /NAMES list.")) == ("names", "#t")
+    assert t.members["#t"] == {"gamebot", "op", "voce", "altro"}
     assert t.is_op("OP", "#t") and not t.is_op("altro", "#t")
     assert t.voices["#t"] == {"voce"}
     # un NAMES nuovo rifa' la fotografia
-    t.feed(L(":srv 353 Mike = #t :@altro"))
-    t.feed(L(":srv 366 Mike #t :End"))
+    t.feed(L(":srv 353 gamebot = #t :@altro"))
+    t.feed(L(":srv 366 gamebot #t :End"))
     assert t.ops["#t"] == {"altro"} and t.members["#t"] == {"altro"}
 
 
 def test_tracker_presence_events():
     t = G.Tracker()
-    t.feed(L(":srv 353 Mike = #t :@a b"))
-    t.feed(L(":srv 366 Mike #t :End"))
+    t.feed(L(":srv 353 gamebot = #t :@a b"))
+    t.feed(L(":srv 366 gamebot #t :End"))
     assert t.feed(L(":c!x@h JOIN :#T")) == ("join", "#t", "c")
     assert "c" in t.members["#t"]
     assert t.feed(L(":a!x@h NICK :A2")) == ("nick", "a", "A2")
@@ -73,41 +83,41 @@ def test_tracker_presence_events():
 
 def test_tracker_netsplit():
     t = G.Tracker()
-    ev = t.feed(L(":x!y@h QUIT :example.org example.org"))
+    ev = t.feed(L(":x!y@h QUIT :irc.example.net hub.example.net"))
     assert ev == ("quit", None, "x", True)
     assert t.feed(L(":x!y@h QUIT :Quit: a dopo"))[3] is False
 
 
 def test_tracker_ison():
     t = G.Tracker()
-    assert t.feed(L(":srv 303 Mike :Alfa beta")) == ("ison", {"alfa", "beta"})
-    assert t.feed(L(":srv 303 Mike :")) == ("ison", set())
+    assert t.feed(L(":srv 303 gamebot :Alfa beta")) == ("ison", {"alfa", "beta"})
+    assert t.feed(L(":srv 303 gamebot :")) == ("ison", set())
 
 
 def test_tracker_modes():
     t = G.Tracker()
-    t.feed(L(":srv 324 Mike #t +ntc"))
+    t.feed(L(":srv 324 gamebot #t +ntc"))
     assert t.has_mode("#T", "c")
     t.feed(L(":op!x@h MODE #t -c+l 10"))
     assert not t.has_mode("#t", "c") and t.has_mode("#t", "l")
     t.feed(L(":op!x@h MODE #t +bc *!*@x"))
     assert t.has_mode("#t", "c")
-    assert t.feed(L(":srv 404 Mike #u :Cannot send to channel")) == ("404", "#u")
+    assert t.feed(L(":srv 404 gamebot #u :Cannot send to channel")) == ("404", "#u")
     assert t.has_mode("#u", "c")
 
 
 def test_tracker_can_speak():
     t = G.Tracker()
-    t.feed(L(":srv 324 Mike #t +nt"))
-    assert t.can_speak("#t", "Mike")
+    t.feed(L(":srv 324 gamebot #t +nt"))
+    assert t.can_speak("#t", "gamebot")
     t.feed(L(":op!x@h MODE #t +M"))
-    assert not t.can_speak("#t", "Mike")
-    t.feed(L(":op!x@h MODE #t +v Mike"))
-    assert t.can_speak("#t", "Mike")
-    t.feed(L(":op!x@h MODE #t -v+m Mike"))
-    assert not t.can_speak("#t", "Mike")
-    t.feed(L(":op!x@h MODE #t +o Mike"))
-    assert t.can_speak("#t", "Mike")
+    assert not t.can_speak("#t", "gamebot")
+    t.feed(L(":op!x@h MODE #t +v gamebot"))
+    assert t.can_speak("#t", "gamebot")
+    t.feed(L(":op!x@h MODE #t -v+m gamebot"))
+    assert not t.can_speak("#t", "gamebot")
+    t.feed(L(":op!x@h MODE #t +o gamebot"))
+    assert t.can_speak("#t", "gamebot")
 
 
 def test_outbox_rate_limit():
@@ -140,7 +150,7 @@ def test_outbox_404_resends_stripped_once():
     o.say("#t", "\x02bold\x02")
     o.say("#t", "liscia")
     o.flush(now=0, force=True)
-    ev = t.feed(L(":srv 404 Mike #t :Cannot send to channel"))
+    ev = t.feed(L(":srv 404 gamebot #t :Cannot send to channel"))
     assert o.on_404(ev[1], now=1) == 1        # solo la riga con codici
     o.flush(now=1, force=True)
     assert o.sent[-1] == ("#t", "bold")
@@ -153,33 +163,63 @@ def test_outbox_404_resends_stripped_once():
     assert o.on_404("#t", now=10 + o.RESEND_S + 1) == 0
 
 
-def test_can_control_op_or_staff_host():
+def test_can_control_op_or_staff_host(monkeypatch):
+    monkeypatch.setattr(G, "CONTROL_SUFFIX", ".example.net")
     t = G.Tracker()
-    t.feed("12:00:00 < :srv 353 me = #example :@op uno")
-    t.feed("12:00:00 < :srv 366 me #example :End")
-    assert G.can_control(t, "#example", "op", "a.b")
-    assert not G.can_control(t, "#example", "uno", "a.b")
-    for host in ("example.org", "example.org", "example.org",
-                 "example.org", "example.org", "example.org"):
-        assert G.can_control(t, "#example", "uno", host), host
-    for host in ("example.org", "evilexample.org", "example.org.evil.org", ""):
-        assert not G.can_control(t, "#example", "uno", host), host
-    trust = G.parse_trust("vjt *.example.org, vjt 2001:db8::1 ,vjt example.org")
-    assert trust == [("vjt", "*.example.org"), ("vjt", "2001:db8::1"),
-                     ("vjt", "example.org")]
-    assert G.can_control(t, "#example", "VJT", "example.org", trust)
-    assert G.can_control(t, "#example", "vjt", "2001:db8::1", trust)
-    assert not G.can_control(t, "#example", "vjt", "2001:db8::1", trust)
-    assert not G.can_control(t, "#example", "uno", "example.org", trust)
-    assert not G.can_control(t, "#example", "vjt", "example.org")   # senza trust
+    t.feed("12:00:00 < :srv 353 me = #lobby :@op uno")
+    t.feed("12:00:00 < :srv 366 me #lobby :End")
+    assert G.can_control(t, "#lobby", "op", "a.b")
+    assert not G.can_control(t, "#lobby", "uno", "a.b")
+    for host in ("staff.example.net", "X.Helper.Example.Net", "sonic.example.net",
+                 "localop.example.net", "void.example.net", "devel.example.net"):
+        assert G.can_control(t, "#lobby", "uno", host), host
+    for host in ("example.net", "evilexample.net", "staff.example.net.evil.org", ""):
+        assert not G.can_control(t, "#lobby", "uno", host), host
+    trust = G.parse_trust("alice *.example.org, alice 2001:db8::42 ,alice trusted.example.com")
+    assert trust == [("alice", "*.example.org"), ("alice", "2001:db8::42"),
+                     ("alice", "trusted.example.com")]
+    assert G.can_control(t, "#lobby", "ALICE", "a.example.org", trust)
+    assert G.can_control(t, "#lobby", "alice", "2001:db8::42", trust)
+    assert not G.can_control(t, "#lobby", "alice", "2001:db8::43", trust)
+    assert not G.can_control(t, "#lobby", "uno", "a.example.org", trust)
+    assert not G.can_control(t, "#lobby", "alice", "a.example.org")   # senza trust
 
 
 def test_load_trust_env(monkeypatch):
     monkeypatch.delenv("IRCGAME_TRUST", raising=False)
     assert G.load_trust() == []
-    monkeypatch.setenv("IRCGAME_TRUST", "vjt *.example.org")
-    assert G.load_trust() == [("vjt", "*.example.org")]
+    monkeypatch.setenv("IRCGAME_TRUST", "alice *.example.org")
+    assert G.load_trust() == [("alice", "*.example.org")]
     monkeypatch.setenv("IRCGAME_TRUST", "solonick")
-    import pytest
     with pytest.raises(SystemExit):
         G.load_trust()
+
+
+def test_load_trust_file(monkeypatch, tmp_path):
+    f = tmp_path / "trust"
+    f.write_text("# chi comanda\nalice *.example.org\n\nbob 2001:db8::42   # casa\n")
+    monkeypatch.setenv("IRCGAME_TRUST", "carol host.example.com")
+    monkeypatch.setenv("IRCGAME_TRUST_FILE", str(f))
+    assert G.load_trust() == [("carol", "host.example.com"), ("alice", "*.example.org"),
+                              ("bob", "2001:db8::42")]
+    monkeypatch.delenv("IRCGAME_TRUST")
+    assert G.load_trust()[0] == ("alice", "*.example.org")
+    monkeypatch.setenv("IRCGAME_TRUST_FILE", str(tmp_path / "manca"))
+    with pytest.raises(SystemExit):
+        G.load_trust()
+
+
+def test_staff_suffix_spento(monkeypatch):
+    monkeypatch.setattr(G, "CONTROL_SUFFIX", "")
+    assert not G.staff_host("staff.example.net")
+    assert not G.staff_host("")
+
+
+def test_nick_aliases(monkeypatch):
+    monkeypatch.setenv("X_ALIASES", "alice`afk=alice, Alice_=alice")
+    assert G.nick_aliases("X_ALIASES") == {"alice`afk": "alice", "alice_": "alice"}
+    monkeypatch.delenv("X_ALIASES")
+    assert G.nick_aliases("X_ALIASES") == {}
+    monkeypatch.setenv("X_ALIASES", "senzauguale")
+    with pytest.raises(SystemExit):
+        G.nick_aliases("X_ALIASES")

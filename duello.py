@@ -1,29 +1,28 @@
 #!/usr/bin/env python3
-"""duello — duello a insulti fra due giocatori, dietro a gamebot.
-Richiesta di vjt (#example, 2026-10-30, idea di player), issue #7.
+"""duello — duello a insulti fra due giocatori, dietro al bot dei giochi.
 
 Stessa forma di cah.py: tail del bot.log, match dei PRIVMSG, risposte sulla
 FIFO del bot, l'idraulica in ircgame.py. `bot.py` NON si tocca.
 
 Le battute sono in duello_insulti.json: testi italiani originali di
-The Secret of Monkey Island (LucasArts), su ordine di vjt (#example
-2026-10-30) — sostituiscono le coppie sintetiche del primo branch.
+The Secret of Monkey Island (LucasArts), al posto delle coppie sintetiche
+del primo branch.
 
   !duello <nick>   sfida <nick>; lui ha ACCEPT_S secondi per !accetto o !rifiuto
                    (lo sfidante ritira la sfida con !rifiuto)
   !duello          una riga d'aiuto, o lo stato del duello in corso
   !i N             tocca a te: in attacco l'insulto N, in difesa la risposta N
-                   (un comando solo, vjt #example 2026-10-30; !r N resta buono)
+                   (un comando solo; !r N resta buono)
                    (si gioca in canale: le opzioni numerate le stampa li' il bot,
-                   ordine di vjt #example 2026-10-30 — in query non le leggeva nessuno)
+                   in query non le leggeva nessuno)
   !repertorio      in query: cosa conosci (in canale: risposta in query)
   !classifica [duello]   duelli vinti nel canale
 
-La pagina (ordine di vjt, #example 2026-10-30): a ogni salvataggio lo stato
-diventa anche `duello_stats[.rete].json`, accanto allo stato, che nginx serve
-come example.org/insulti/data.json. Solo numeri: le battute non escono.
+La pagina: a ogni salvataggio lo stato diventa anche
+`duello_stats[.rete].json`, accanto allo stato, da servire a una pagina web
+(per esempio come `/insulti/data.json`). Solo numeri: le battute non escono.
 
-Regole (issue #7):
+Regole:
   * Si gioca a scambi: chi attacca sceglie un insulto, chi difende una
     risposta. Giusta: lo scambio e' del difensore, che passa all'attacco.
     Sbagliata, o niente entro TURN_S: lo scambio e' dell'attaccante, che
@@ -34,19 +33,19 @@ Regole (issue #7):
   * Si impara duellando: chi subisce un insulto lo impara; una risposta
     giusta giocata la imparano tutti e due. Un esordiente parte con START_N
     insulti e START_N risposte a caso (non per forza della stessa coppia).
-  * Un insulto tirato vale una volta per duello (vjt, #example 2026-10-30):
+  * Un insulto tirato vale una volta per duello:
     sparisce dalla lista di chi l'ha tirato fino al duello dopo. Chi deve
     attaccare e non ha piu' insulti perde lo scambio.
-  * Mano a caso (player/vjt, #example 2026-10-30): a ogni duello si
+  * Mano a caso: a ogni duello si
     pescano al massimo MANO insulti e MANO risposte fra quelli che si
     conoscono, cosi' il veterano non li ha mai tutti in mano. Quello che si
     impara durante il duello entra subito in mano.
-  * Maestro di Spada (vjt, stessa sera: «vanno appresi dopo»): gli insulti
+  * Maestro di Spada (si imparano dopo, non subito): gli insulti
     con id MAESTRO_PREFIX si imparano subendoli come gli altri, ma in mano
     ci vanno solo a chi ha vinto MAESTRO_VINTI duelli in quel canale.
   * Parata sbagliata: con probabilita' IMPARA_P chi ha sbagliato si segna
-    la risposta giusta, senza che il canale la legga (vjt, #example
-    2026-10-30: «non ogni volta, altrimenti è troppo facile»).
+    la risposta giusta, senza che il canale la legga (non ogni volta,
+    altrimenti e' troppo facile).
   * Chi difende vede tutte le risposte che conosce, comprese quelle che non
     c'entrano: gli insulti imparati senza risposta sono esche.
 
@@ -61,12 +60,12 @@ Su disco (stato per rete, dentro per canale): il repertorio di ogni nick, i
 duelli vinti e persi, gli ultimi STORIA duelli. Il duello in corso sta in memoria: un riavvio lo perde.
 
 CLI:
-  duello.py --net azzurra daemon   il daemon
+  duello.py --net <rete> daemon    il daemon (default IRCGAME_MAIN_NET)
   duello.py insulti                le coppie, contate e controllate
 Env (formato di SILLABAH_NETS):
-  DUELLO_HOME  DUELLO_INSULTI  DUELLO_NICK
-  DUELLO_NETS=nome|log|fifo|#chan1,#chan2
-  IRCGAME_LOCKS=/var/run/app/ircgame
+  DUELLO_HOME (default: qui)  DUELLO_INSULTI  DUELLO_NICK (default gamebot)
+  DUELLO_NETS=nome|log|fifo|#chan1,#chan2   (obbligatoria)
+  IRCGAME_LOCKS=/var/run/ircgame  IRCGAME_MAIN_NET  IRCGAME_FOREIGN_BOTS
 """
 import json
 import os
@@ -114,11 +113,7 @@ MY_GAME = ("duello", "duelli", "insulti")
 
 
 def load_nets():
-    return ircgame.load_nets(
-        "DUELLO_NETS", {"azzurra": {"log": REPO / "bot.log", "fifo": REPO / "bot.send",
-                                    "chans": {"#example"},
-                                    "state": REPO / "duello_state.json"}},
-        "duello_state", REPO)
+    return ircgame.load_nets("DUELLO_NETS", "duello_state", REPO)
 
 
 def load_coppie(path=None):
@@ -416,7 +411,7 @@ class Duello:
             att = g["att"]
             lead.append(f"❌ Non c'entra niente: lo scambio è di \x02{g['nicks'][att]}\x02.")
             # Come in Monkey Island si impara anche sbagliando, ma non sempre:
-            # vjt (#example 2026-10-30) «non ogni volta, altrimenti è troppo facile».
+            # ogni volta sarebbe troppo facile.
             if (giusta not in self.rep(g, key)["risposte"]
                     and self.rng.random() < IMPARA_P):
                 self.impara_in_duello(g, key, "risposte", giusta)
@@ -665,7 +660,7 @@ class Duello:
 
 def main():
     argv = sys.argv[1:]
-    net = "azzurra"
+    net = ircgame.MAIN_NET
     if "--net" in argv:
         i = argv.index("--net")
         net = argv[i + 1]

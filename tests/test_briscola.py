@@ -147,7 +147,7 @@ def test_tre_giocatori_senza_il_2_di_coppe(tmp_path):
 
 
 def test_tre_giocatori_coppe_briscola_via_il_2_di_denari(tmp_path):
-    """Briscola a coppe (player 2026-10-20): fuori il 2 di denari."""
+    """Briscola a coppe: fuori il 2 di denari."""
     for seed in range(200):
         d = tmp_path / str(seed)
         d.mkdir()
@@ -383,8 +383,8 @@ def test_stop_solo_chi_apre_o_op(tmp_path):
     g, st = partita(tmp_path, nicks=("a", "b"))
     g.handle("b", "#t", "!bri stop", now=61)
     assert "#t" in g.games
-    g.track(L(":srv 353 Mike = #t :@z b"))
-    g.track(L(":srv 366 Mike #t :End"))
+    g.track(L(":srv 353 gamebot = #t :@z b"))
+    g.track(L(":srv 366 gamebot #t :End"))
     g.handle("z", "#t", "!bri stop", now=62)
     assert "#t" not in g.games and g.scores == {}
     (tmp_path / "x").mkdir()
@@ -393,19 +393,20 @@ def test_stop_solo_chi_apre_o_op(tmp_path):
     assert "#t" not in g.games, "chi l'ha aperta chiude"
 
 
-def test_ops_canale_guardato(tmp_path):
+def test_ops_canale_guardato(tmp_path, monkeypatch):
+    monkeypatch.setattr(B.tavolo.ircgame, "CONTROL_SUFFIX", ".example.net")
     g = B.Briscola("test", "/dev/null", "", tmp_path / "s.json", {"#i"},
                    rng=random.Random(1), opts={"#i": {"ops": True}},
-                   trust=(("vjt", "*.example.org"),))
+                   trust=(("alice", "*.example.org"),))
     g.handle("a", "#i", "!bri", now=0, host="x.example")
     assert "#i" not in g.games and "solo un op" in chan_lines(g, "#i")[-1]
-    g.handle("vjt", "#i", "!bri", now=1, host="example.org")
+    g.handle("alice", "#i", "!bri", now=1, host="home.example.org")
     assert "#i" in g.games
     g.handle("b", "#i", "jo", now=2, host="x.example")        # sedersi: tutti
-    assert g.games["#i"]["players"] == ["vjt", "b"]
-    g.handle("vjt", "#i", "!bri stop", now=3, host="evil.example")
+    assert g.games["#i"]["players"] == ["alice", "b"]
+    g.handle("alice", "#i", "!bri stop", now=3, host="evil.example")
     assert "#i" in g.games, "su ops lo starter senza can_control non chiude"
-    g.handle("s", "#i", "!bri stop", now=4, host="example.org")
+    g.handle("s", "#i", "!bri stop", now=4, host="staff.example.net")
     assert "#i" not in g.games
 
 
@@ -427,10 +428,10 @@ def test_top_e_aiuto(tmp_path):
 
 
 def test_load_nets_opzioni(monkeypatch):
-    monkeypatch.setenv("BRISCOLA_NETS", "azzurra|/l|/f|#example:ops,#example")
-    cfg = B.load_nets()["azzurra"]
-    assert cfg["chans"] == {"#example", "#example"}
-    assert cfg["opts"] == {"#example": {"ops": True}, "#example": {}}
+    monkeypatch.setenv("BRISCOLA_NETS", "main|/l|/f|#lobby:ops,#Games")
+    cfg = B.load_nets()["main"]
+    assert cfg["chans"] == {"#lobby", "#games"}
+    assert cfg["opts"] == {"#lobby": {"ops": True}, "#games": {}}
     assert str(cfg["state"]).endswith("briscola_state.json")
     with pytest.raises(SystemExit):
         B.parse_opts("#i", ["vm18=22-9"])
@@ -567,7 +568,7 @@ def test_04_netsplit_non_e_abbandono(tmp_path):
     g, st = partita(tmp_path)
     a, b = st["players"]
     st["turn"] = 0
-    g.track(L(f":{a}!x@h QUIT :example.org example.org"), now=61)
+    g.track(L(f":{a}!x@h QUIT :irc.example.net hub.example.net"), now=61)
     assert "#t" in g.games and a in st["split"]
     n = len(g.ison)
     g.tick(now=60 + B.TURN_S)
@@ -580,7 +581,7 @@ def test_04_netsplit_non_e_abbandono(tmp_path):
 def test_04_netsplit_due_timeout_abbandono(tmp_path):
     g, st = partita(tmp_path)
     a, b = st["players"]
-    g.track(L(f":{a}!x@h QUIT :example.org example.org"), now=61)
+    g.track(L(f":{a}!x@h QUIT :irc.example.net hub.example.net"), now=61)
     now = 60
     for _ in range(10):
         if "#t" not in g.games:
@@ -599,7 +600,7 @@ def test_04_ison_offline_abbandona(tmp_path):
     st["turn"] = 0
     g.tick(now=60 + B.TURN_S)
     assert g.ison and g.ison[0] == {a: "#t"}
-    g.track(L(":srv 303 Mike :"), now=151)
+    g.track(L(":srv 303 gamebot :"), now=151)
     assert "#t" not in g.games
 
 
@@ -608,7 +609,7 @@ def test_04_ison_online_resta(tmp_path):
     a, b = st["players"]
     st["turn"] = 0
     g.tick(now=60 + B.TURN_S)
-    g.track(L(f":srv 303 Mike :{a}"), now=151)
+    g.track(L(f":srv 303 gamebot :{a}"), now=151)
     assert "#t" in g.games
 
 

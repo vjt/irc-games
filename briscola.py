@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-"""briscola — la Briscola a 2, 3 o 4, dietro a gamebot.
-Richiesta di player (staff 2026-10-20), regole chiuse su #example lo stesso
-giorno.
+"""briscola — la Briscola a 2, 3 o 4, dietro al bot dei giochi.
 
 Stessa forma di cah.py: tail del bot.log, match dei PRIVMSG, risposte sulla
 FIFO del bot. `bot.py` NON si tocca. Regole e casi limite (numerati, ognuno col
@@ -25,13 +23,14 @@ Le partite stanno in memoria: un riavvio le perde, in silenzio. Su disco solo
 la classifica storica (partite vinte per nick, per rete).
 
 CLI:
-  briscola.py --net azzurra daemon   il daemon
+  briscola.py --net <rete> daemon    il daemon (default IRCGAME_MAIN_NET)
   briscola.py scopes                 i canali risolti, con le opzioni
 Env (formato di CAH_NETS; dopo il canale, opzioni separate da `:`):
-  BRISCOLA_HOME  BRISCOLA_NICK
-  BRISCOLA_NETS=nome|log|fifo|#chan1:ops,#chan2
-  IRCGAME_TRUST='vjt *.example.org, vjt example.org'
-  IRCGAME_LOCKS=/var/run/app/ircgame
+  BRISCOLA_HOME (default: qui)  BRISCOLA_NICK (default gamebot)
+  BRISCOLA_NETS=nome|log|fifo|#chan1:ops,#chan2   (obbligatoria)
+  IRCGAME_TRUST='nick *.example.org, nick 2001:db8::42'   (o IRCGAME_TRUST_FILE)
+  IRCGAME_LOCKS=/var/run/ircgame   IRCGAME_MAIN_NET   IRCGAME_STAFF_SUFFIX
+  IRCGAME_FOREIGN_BOTS
 """
 import os
 import re
@@ -68,9 +67,8 @@ def punti(cards):
 
 
 def tolta_in_tre(seme):
-    """In 3 si toglie un 2 che non sia di briscola: le briscole restano 10
-    (player 2026-10-20). Il 2 di coppe, o quello di denari se coppe e'
-    briscola."""
+    """In 3 si toglie un 2 che non sia di briscola: le briscole restano 10.
+    Il 2 di coppe, o quello di denari se coppe e' briscola."""
     return (2, "denari") if seme == "coppe" else (2, "coppe")
 
 

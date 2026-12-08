@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""cah — Cards Against Humanity in italiano, dietro a gamebot.
-Richiesta di player, via di vjt (staff 2026-10-15, «vai»).
+"""cah — Cards Against Humanity in italiano, dietro al bot dei giochi.
 
 Stessa forma di sillabah.py e impiccato.py: tail del bot.log, match dei
 PRIVMSG, risposte sulla FIFO del bot. `bot.py` NON si tocca. I casi limite e
 la regola per ognuno stanno in docs/cah_spec.md.
 
-I verbi sono quelli di teeli/irc-cah (il bot che la crew usava su IRCnet),
+I verbi sono quelli di teeli/irc-cah (un bot IRC di CaH che c'era gia'),
 con l'alias italiano accanto. Quelli di tavolo stanno sotto `!cah`: nudi
 (`!start`, `!stop`, `!join`) li raccolgono gli altri giochi degli stessi canali.
 
@@ -40,18 +39,20 @@ Pack per canale: `#chan:ita+cah42` in CAH_NETS; senza `:`, CAH_PACKS
 
 Dopo i pack, opzioni per canale separate da `:` (docs/cah_spec.md):
   vm18=22-9   le carte "vm18" solo dalle 22 alle 9, ora di Roma; fuori, escluse
-  ops         apre e chiude il tavolo solo un chanop (+o), un vhost *.example.org
-              o una coppia di IRCGAME_TRUST (ircgame.can_control); giocare, tutti
-  #example:ita+cah42:vm18=22-9:ops
+  ops         apre e chiude il tavolo solo un chanop (+o), un vhost di staff
+              (IRCGAME_STAFF_SUFFIX) o una coppia di IRCGAME_TRUST
+              (ircgame.can_control); giocare, tutti
+  #canale:ita+cah42:vm18=22-9:ops
 
 CLI:
-  cah.py --net azzurra           il daemon
+  cah.py --net <rete>            il daemon (default IRCGAME_MAIN_NET)
   cah.py carte                   conta le carte, per pack
   cah.py scopes                  i canali risolti, coi loro pack
 Env (formato di SILLABAH_NETS, piu' i pack per canale):
-  CAH_HOME  CAH_CARTE  CAH_PACKS=ita,cah42
-  CAH_NETS=nome|log|fifo|#chan1:ita+cah42,#chan2
-  IRCGAME_TRUST='vjt *.example.org, vjt example.org'
+  CAH_HOME (default: qui)  CAH_CARTE  CAH_PACKS=ita,cah42  CAH_NICK (default gamebot)
+  CAH_NETS=nome|log|fifo|#chan1:ita+cah42,#chan2   (obbligatoria)
+  IRCGAME_TRUST='nick *.example.org, nick 2001:db8::42'   (o IRCGAME_TRUST_FILE)
+  IRCGAME_LOCKS  IRCGAME_MAIN_NET  IRCGAME_STAFF_SUFFIX  IRCGAME_FOREIGN_BOTS
 """
 import json
 import os
@@ -87,7 +88,7 @@ IDLE_ROUNDS = 2      # mani di fila senza nessuna giocata: chiude
 MISSED_MAX = 2       # mani di fila saltate da un giocatore: e' fuori
 TICK = 5
 BLANK = "___"
-LEGACY_PACK = "bot"      # le carte stringa del formato vecchio
+LEGACY_PACK = "extra"           # le carte stringa del formato vecchio
 DEFAULT_PACKS = ("ita", "cah42")
 ROME = ZoneInfo("Europe/Rome")
 HELP = ("!cah [start N] · jo per sedersi · !cah esci · stop · punti · top · carte · stato"
@@ -119,10 +120,7 @@ def load_nets():
     """Come ircgame.load_nets, ma `chans` diventa {canale: (pack, ...)}: il
     canale puo' portare `:pack1+pack2`, se no valgono i pack di default. Le
     opzioni dopo (`:vm18=22-9:ops`) vanno in `opts`, {canale: {...}}."""
-    nets = ircgame.load_nets(
-        "CAH_NETS", {"azzurra": {"log": REPO / "bot.log", "fifo": REPO / "bot.send",
-                                 "chans": {"#example"}, "state": REPO / "cah_state.json"}},
-        "cah_state", REPO)
+    nets = ircgame.load_nets("CAH_NETS", "cah_state", REPO)
     for cfg in nets.values():
         chans, opts = {}, {}
         for spec in cfg["chans"]:
@@ -193,7 +191,7 @@ def minuscola(c):
 
 
 CAH_PAT = re.compile(r'^!\s*cah(?:\s+(?P<sub>\S+))?(?:\s+(?P<arg>\S+))?\s*$', re.I)
-# `pl N` nudo (player 2026-10-15); i verbi col `!` restano come alias muti.
+# `pl N` nudo; i verbi col `!` restano come alias muti.
 PLAY_PAT = re.compile(
     r'^(?:!\s*(?P<verb>play|gioco|gioca|pick|winner|vince)|!?\s*(?P<pl>pl))'
     r'\s+(?P<nums>[\d\s,]+)$', re.I)
@@ -836,7 +834,7 @@ class Cah:
 
 def main():
     argv = sys.argv[1:]
-    net = "azzurra"
+    net = ircgame.MAIN_NET
     if "--net" in argv:
         i = argv.index("--net")
         net = argv[i + 1]

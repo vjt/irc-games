@@ -587,17 +587,17 @@ def test_stop_solo_chi_apre_o_op(tmp_path):
 def test_ops_canale_guardato(tmp_path):
     g = P.Scopa("test", "/dev/null", "", tmp_path / "s.json", {"#i"},
                 rng=random.Random(1), opts={"#i": {"ops": True}},
-                trust=(("vjt", "*.example.org"),))
+                trust=(("alice", "*.example.org"),))
     g.handle("a", "#i", "!scopa", now=0, host="x.example")
     assert "#i" not in g.games and "solo un op" in chan_lines(g, "#i")[-1]
-    g.handle("vjt", "#i", "!scopa", now=1, host="example.org")
+    g.handle("alice", "#i", "!scopa", now=1, host="home.example.org")
     assert "#i" in g.games
 
 
 def test_load_nets(monkeypatch):
-    monkeypatch.setenv("SCOPA_NETS", "azzurra|/l|/f|#example,#example")
-    cfg = P.load_nets()["azzurra"]
-    assert cfg["chans"] == {"#example", "#example"} and str(cfg["state"]).endswith("scopa_state.json")
+    monkeypatch.setenv("SCOPA_NETS", "main|/l|/f|#games,#Cards")
+    cfg = P.load_nets()["main"]
+    assert cfg["chans"] == {"#games", "#cards"} and str(cfg["state"]).endswith("scopa_state.json")
 
 
 # --- timeout ---------------------------------------------------------------------
@@ -660,7 +660,7 @@ def test_ison_offline_abbandona(tmp_path):
     g, st = partita(tmp_path)
     st["turn"] = 0
     g.tick(now=60 + P.TURN_S)
-    g.track(L(":srv 303 Mike :"), now=151)
+    g.track(L(":srv 303 gamebot :"), now=151)
     assert "#t" not in g.games
 
 
@@ -726,7 +726,7 @@ def test_netsplit_non_e_abbandono(tmp_path):
     g, st = partita(tmp_path)
     a, b = st["players"]
     st["turn"] = 0
-    g.track(L(f":{a}!x@h QUIT :example.org example.org"), now=61)
+    g.track(L(f":{a}!x@h QUIT :irc.example.net hub.example.net"), now=61)
     assert "#t" in g.games and a in st["split"]
     g.tick(now=60 + P.TURN_S)
     assert len(st["hands"][a]) == 2 and not g.ison, "gioca il bot, niente ISON"
