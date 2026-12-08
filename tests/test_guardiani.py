@@ -208,6 +208,15 @@ def test_player_any_ident_but_only_that_host():
         assert run(w, gd, L(src, "JOIN #c")) == []
 
 
+def test_lucy_bots_any_ident_under_example_info():
+    w, gd = setup()
+    assert run(w, gd, L("Samus!user@example.org", "JOIN #c")) == [
+        "RAW:guard MODE #c +o Samus"]
+    for src in ("x!user@example.org", "x!y@evilexample.org"):
+        w, gd = setup()
+        assert run(w, gd, L(src, "JOIN #c")) == []
+
+
 def test_gamebot_any_ident_under_diomaiale_com():
     w, gd = setup()
     assert run(w, gd, L("gamebot!user@example.org",
