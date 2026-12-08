@@ -53,6 +53,11 @@ MASKS = {m.strip().lstrip("~").casefold() for m in os.environ.get(
     "user@example.org,"
     # Lucy's bots (vjt, #example 2026-12-08 09:24): any ident under example.org.
     "*@*.example.org,"
+    # ...and those without rDNS, on fixed IPs (vjt, #example 2026-12-08 11:31):
+    # BelloFiGo, DanPeterson, GerryScotti.
+    "*@192.0.2.10,"
+    "*@192.0.2.11,"
+    "*@192.0.2.12,"
     # player (vjt 2026-12-01; kept, vjt #example 2026-12-08 00:00).
     "user@example.org,"
     # player (vjt 2026-11-21), any ident on her host.

@@ -217,6 +217,16 @@ def test_lucy_bots_any_ident_under_example_info():
         assert run(w, gd, L(src, "JOIN #c")) == []
 
 
+def test_lucy_bots_on_fixed_ips():
+    for src in ("BelloFiGo!~FiGo@192.0.2.10", "DanPeterson!~dan@192.0.2.11",
+                "GerryScotti!~gerry@192.0.2.12"):
+        w, gd = setup()
+        nick = src.split("!")[0]
+        assert run(w, gd, L(src, "JOIN #c")) == [f"RAW:guard MODE #c +o {nick}"]
+    w, gd = setup()
+    assert run(w, gd, L("x!y@192.0.2.10", "JOIN #c")) == []
+
+
 def test_gamebot_any_ident_under_diomaiale_com():
     w, gd = setup()
     assert run(w, gd, L("gamebot!user@example.org",
