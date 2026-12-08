@@ -487,7 +487,7 @@ print("ok: chi ha steso la suora non se la sente dire 'mancata'")
 
 
 # le dorate si spartiscono per partita: le convertite vanno ai marpioni, le
-# stese ai killer, e una non compare nella riga dell'altra (dave, 13/10)
+# stese ai killer, e una non compare nella riga dell'altra
 d3 = {"scores": {"t/#x": {
     "a": {"nick": "a", "kills": 4, "friends": 0, "golden": 2},
     "b": {"nick": "b", "kills": 1, "friends": 5, "golden": 3, "golden_friends": 2},

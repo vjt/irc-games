@@ -548,7 +548,7 @@ class Impiccato:
         # "Quale processo adotta gli orfani?" fanno entrambe `init`), e in un
         # gioco a maschera due domande con la stessa risposta SONO la stessa
         # domanda — stessa fila di trattini, stessa parola da scrivere.
-        # Misurato in canale alle 16:17-16:18: `IRCv3` uscito due volte in
+        # Misurato in canale: `IRCv3` uscito due volte in
         # trenta secondi, a domande diverse.
         seen_a = {norm_answer(d["a"]) for d in self.domande if d["q"] in seen}
         fresh = [d for d in tema

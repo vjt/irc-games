@@ -247,7 +247,7 @@ CALLS = ["TU SCENDI DALLE STELLE!", "astro del ciel!", "ADESTE FIDELES!", "E' NA
          "VENITE ADOREMUS!", "PACE IN TERRA!", "OSANNA!", "DOMINUS VOBISCUM!", "E CON IL TUO SPIRITO!",
          "BUON NATALE, FRATELLI!"]
 
-# La suora dorata. NON è di rex: nel log di #example non compare mai, e la spec
+# La suora dorata. NON è di rex: nel suo log non compare mai, e la spec
 # lo dice. È un'aggiunta. Regge più di un colpo: ogni tentativo
 # riuscito le toglie una vita, e solo l'ultimo la conta come presa. Vale sia
 # per il fucile che per l'amicizia — altrimenti `.bef` sarebbe la scorciatoia

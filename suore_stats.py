@@ -228,7 +228,7 @@ def _scope_stats(events, scores, flops=None, soffiate=None):
         if r is None:
             continue
         # Chiave in lower: nel log il casing e' quello visto sul momento
-        # (`player` una volta, `player` un'altra), nello stato e' un'altra
+        # (`Alice` una volta, `alice` un'altra), nello stato e' un'altra
         # scelta ancora. Indicizzare per casing perde i tempi di chi cambia.
         nick = ev["nick"].lower()
         per_nick_time[nick].append(r)

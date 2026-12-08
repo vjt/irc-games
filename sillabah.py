@@ -283,7 +283,7 @@ class _Grafia(Mapping):
 def load_parole(path=None, db=None):
     """Il dizionario su file sqlite, ricostruito dal txt quando il txt cambia.
 
-    Il db sta con lo stato (SILLABAH_HOME), non col codice: nella jail il
+    Il db sta con lo stato (SILLABAH_HOME), non col codice: in produzione il
     codice e' di sola lettura per il bot. La firma del txt (dimensione e
     mtime) sta nel db: un deploy del txt nuovo lo fa ricostruire al riavvio."""
     path = Path(path or PAROLE)

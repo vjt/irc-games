@@ -621,7 +621,7 @@ def test_ops_op_apre_tutti_giocano_solo_op_chiude(tmp_path):
 def test_ops_host_di_staff(tmp_path, monkeypatch):
     monkeypatch.setattr(C.ircgame, "CONTROL_SUFFIX", ".example.net")
     g = ops_chan(tmp_path)
-    g.handle("morph", "#i", "!cah", now=0, host="staff.example.net")
+    g.handle("mallory", "#i", "!cah", now=0, host="staff.example.net")
     assert "#i" in g.games
     g.handle("h", "#i", "!cah stop", now=1, host="Foo.HELPER.Example.Net")
     assert "#i" not in g.games

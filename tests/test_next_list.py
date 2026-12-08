@@ -32,7 +32,7 @@ def said(monkeypatch):
     return out
 
 
-def run(text, nick="Mick85", chan="#dev", ts=1000.0, talk=True):
+def run(text, nick="Pippo85", chan="#dev", ts=1000.0, talk=True):
     data = next_counter.empty()
     changed = next_counter.process(line(nick, chan, text), data, ts=ts, talk=talk)
     assert changed is False
@@ -42,7 +42,7 @@ def run(text, nick="Mick85", chan="#dev", ts=1000.0, talk=True):
 @pytest.mark.parametrize("text", ["!list", "!lista", "!LIST", "! list", "!list  ", "!lista film"])
 def test_list_points_elsewhere(said, text):
     run(text)
-    assert said == [("#dev", "Mick85: il warez sta su #games")]
+    assert said == [("#dev", "Pippo85: il warez sta su #games")]
 
 
 def test_line_is_clean(said):
