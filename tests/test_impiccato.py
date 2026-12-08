@@ -36,3 +36,9 @@ def test_domande_extra(monkeypatch, tmp_path):
     monkeypatch.setattr(I, "DOMANDE", base)
     monkeypatch.setattr(I, "DOMANDE_EXTRA", [extra])
     assert [d["q"] for d in I.load_domande()] == ["Uno?", "Due?"]
+
+
+def test_catalogo_extra_mancante(monkeypatch, tmp_path):
+    monkeypatch.setattr(I, "DOMANDE_EXTRA", [tmp_path / "manca.json"])
+    with pytest.raises(SystemExit, match="manca.json"):
+        I.load_domande()

@@ -308,7 +308,10 @@ def is_hidden(ch):
 def load_domande():
     out = []
     for path in [DOMANDE] + DOMANDE_EXTRA:
-        out += parse_domande(json.loads(path.read_text(encoding="utf-8")))
+        try:
+            out += parse_domande(json.loads(path.read_text(encoding="utf-8")))
+        except (OSError, ValueError, KeyError) as e:
+            raise SystemExit(f"impiccato: catalogo {path}: {e}")
     if not out:
         raise SystemExit("impiccato: catalogo vuoto")
     return out
