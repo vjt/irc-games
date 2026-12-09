@@ -1373,7 +1373,6 @@ DISAGIO_PHRASES = [
     # so the 120 a Fable judge marked best went out, at most 30% of a theme.
     # The judge did not tell lotto zero's approved from its rejected
     # (AUC 0.47): its taste, not the vote's.
-    "La ex di {to} si sposa. {to} lo scopre dalla lista nozze, inoltrata dalla mamma: «la lavatrice è ancora libera»",
     "Al matrimonio del cugino {to} è al tavolo 14: lui, l'autista del pullman e il prete",
     "L'ex scrive a {to} dopo due anni. {to} si siede prima di aprire. «Ciao, per caso è arrivata lì una mia multa?»",
     "Al matrimonio, accanto a {to}, c'è il segnaposto «+1 di {to}». La sedia è vuota, ma le servono tutte e sei le portate",
