@@ -111,6 +111,7 @@ suffisso.
 | | `LOVE_JOIN_EVERY`, `LOVE_COOLDOWN` | secondi fra due disagi allo stesso nick, fra due righe nel canale | 1800, 2 |
 | | `LOVE_STATE` | json del giro dei mazzi | nessuno: solo RAM |
 | | `LOVE_PRESEPE_COOLDOWN` | secondi fra due `!presepe` nello stesso canale | 600 |
+| | `LOVE_PRESEPE_SPARE` | nick che `!presepe` non nomina mai (gli auguri bestemmiano): puntato su uno di loro va a chi l'ha chiesto, chiesto da uno di loro tace | vuoto |
 | `yt_preview.py` | `YT_LOG`, `YT_FIFO`, `YT_CHANS` | log, FIFO (`''` = muto), canali | **obbligatorie** per il daemon |
 | | `YT_API_KEY` / `YT_API_KEY_FILE` | chiave YouTube Data API v3 | `~/.config/youtube-api-key` |
 | | `YT_IGNORE` | nick (altri bot) a cui non si risponde | nessuno |

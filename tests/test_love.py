@@ -588,6 +588,17 @@ def test_presepe_is_a_scene_and_a_greeting_for_the_target():
     assert "\x02erin\x02" in out[1][-1]
 
 
+def test_presepe_never_names_a_spared_nick():
+    # puntato su un risparmiato: gli auguri vanno a chi l'ha chiesto
+    lv = presepe_love(presepe_spare=["dave"])
+    chan, lines = lv.handle(line("erin", "#games", "!presepe dave_"), now=0)
+    assert "\x02erin\x02" in lines[-1] and "dave" not in "".join(lines).lower()
+    # chiesto da un risparmiato: niente, e il cooldown resta libero
+    lv = presepe_love(presepe_spare=["dave"])
+    assert lv.handle(line("Dave-123", "#games", "!presepe erin"), now=0) is None
+    assert lv.handle(line("erin", "#games", "!presepe"), now=1) is not None
+
+
 def test_presepe_is_deterministic_under_a_seeded_rng():
     a = presepe_love(7).handle(line("erin", "#games", "!presepe"), now=0)
     b = presepe_love(7).handle(line("erin", "#games", "!presepe"), now=0)

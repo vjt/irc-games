@@ -57,6 +57,10 @@ Env:
                  the other bots of the channel here)
   LOVE_JOIN_EVERY seconds before the same nick gets it again in the same
                  channel (default 1800, half an hour)
+  LOVE_PRESEPE_SPARE comma separated nicks a `!presepe` never names: its
+                 greeting is blasphemous, and some people asked to be left out
+                 of that. Aimed at one of them it goes to whoever asked;
+                 asked by one of them, nothing (default none)
   LOVE_PRESEPE_COOLDOWN seconds between two `!presepe` in the same channel
                  (default 600)
 
@@ -104,6 +108,7 @@ COOLDOWN_SEC = float(os.environ.get("LOVE_COOLDOWN", "2"))
 BOT_NICK = os.environ.get("LOVE_NICK", "").strip() or "gamebot"
 STATE = os.environ.get("LOVE_STATE") or None
 PRESEPE_COOLDOWN = float(os.environ.get("LOVE_PRESEPE_COOLDOWN", "600"))
+PRESEPE_SPARE = [n.strip() for n in os.environ.get("LOVE_PRESEPE_SPARE", "").split(",") if n.strip()]
 
 
 def parse_skip(spec):
@@ -1773,7 +1778,8 @@ class Love:
 
     def __init__(self, rng=None, cooldown=COOLDOWN_SEC, chans=None, skip=None,
                  only=None, state=STATE, onjoin=None, join_skip=None,
-                 join_every=JOIN_EVERY, presepe_cooldown=PRESEPE_COOLDOWN):
+                 join_every=JOIN_EVERY, presepe_cooldown=PRESEPE_COOLDOWN,
+                 presepe_spare=PRESEPE_SPARE):
         self.rng = rng or random.Random()
         self.cooldown = cooldown
         self.chans = CHANNELS if chans is None else chans
@@ -1785,6 +1791,7 @@ class Love:
         # !presepe, RAM only: per channel the last scene, and whether the
         # «come back later» line was already said since.
         self.presepe_cooldown = presepe_cooldown
+        self.presepe_spare = list(presepe_spare)
         self.presepe_at, self.presepe_told = {}, set()
         # On-join anti-flood, RAM only: per channel the recent JOINs, the
         # recent lines, the end of a burst's silence, the last «troppo», the
@@ -1840,13 +1847,18 @@ class Love:
         if now - self.last_at.get(key, float("-inf")) < self.cooldown:
             return None
         if cmd == "presepe":
-            return self.presepe(chan, to, now)
+            if self.spared(frm):
+                return None
+            return self.presepe(chan, frm if self.spared(to) else to, now)
         said = self.said.setdefault(f"{key} {cmd}", set())
         phrase = deal(self.rng, POOLS[cmd], said, self.last_phrase.get(key))
         self.last_at[key] = now
         self.last_phrase[key] = phrase
         self.save()
         return chan, render(phrase, frm, to)
+
+    def spared(self, nick):
+        return any(same_nick(nick, base) for base in self.presepe_spare)
 
     def presepe(self, chan, to, now):
         """(chan, [the scene's lines + the greeting]), or the one line of
