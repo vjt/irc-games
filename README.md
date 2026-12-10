@@ -2,8 +2,9 @@
 
 Giochi e sidecar da canale IRC: la caccia alle suore, il Trivial a impiccato,
 Sillabah, Cards Against Humanity, Briscola, Scopa, il duello a insulti, e un
-po' di comandi di contorno (`!love` & co, anteprima dei link, `!list`, i
-sondaggi `!cena` e `!next`, `!chanstats`, i guardiani dei canali).
+po' di comandi di contorno (`!love` & co, il `!presepe` in ASCII, anteprima
+dei link, `!list`, i sondaggi `!cena` e `!next`, `!chanstats`, i guardiani dei
+canali).
 
 Non sono bot IRC: il trasporto e' un bridge a parte (`bot.py`, nel repo
 `claude-ircbot`), che tiene il socket verso UNA rete, scrive tutto quello che
@@ -109,6 +110,7 @@ suffisso.
 | | `LOVE_JOIN_SKIP` | nick (gli altri bot) a cui non tocca | nessuno |
 | | `LOVE_JOIN_EVERY`, `LOVE_COOLDOWN` | secondi fra due disagi allo stesso nick, fra due righe nel canale | 1800, 2 |
 | | `LOVE_STATE` | json del giro dei mazzi | nessuno: solo RAM |
+| | `LOVE_PRESEPE_COOLDOWN` | secondi fra due `!presepe` nello stesso canale | 600 |
 | `yt_preview.py` | `YT_LOG`, `YT_FIFO`, `YT_CHANS` | log, FIFO (`''` = muto), canali | **obbligatorie** per il daemon |
 | | `YT_API_KEY` / `YT_API_KEY_FILE` | chiave YouTube Data API v3 | `~/.config/youtube-api-key` |
 | | `YT_IGNORE` | nick (altri bot) a cui non si risponde | nessuno |
@@ -280,6 +282,30 @@ cambiano.
 ```
 python3 -m pytest tests/test_duello.py
 python3 duello.py insulti
+```
+
+## Presepe
+
+`!presepe [nick]`, dentro `love.py`: una scena di 12 righe in ASCII coi colori
+mIRC, composta a caso a ogni chiamata (`presepe.py`: capanna con la
+mangiatoia e il cartello, Maria e Giuseppe, e quello che ci sta fra bue,
+asino, pecore, pastore, Re Magi, maiale, fuoco, palma, zampognaro e caganer;
+dietro colline, chiesa o paese; in cielo cometa, angelo con lo striscione,
+luna, nuvolette dei personaggi), poi una riga di auguri dal mazzo
+`presepe_auguri.txt`, uno per riga, `{to}` = il nick. Uno per canale ogni
+`LOVE_PRESEPE_COOLDOWN`; dentro il cooldown risponde una volta sola.
+
+Le righe escono a passo: `bot.py` non frena niente, e una scena scritta tutta
+insieme nella FIFO e' un Excess Flood. `ircpace.py` tiene una copia
+dell'orologio anti-flood del server (bahamut: 2 s + 1 s ogni 120 byte a
+messaggio, si legge finche' e' meno di 10 s avanti) e manda una riga solo
+quando il server la legge subito; conta anche le righe degli altri sidecar,
+che vede passare nel `bot.log`. Tutte le righe del love passano da quella
+coda, una dietro l'altra.
+
+```
+python3 presepe.py [SEME] [--ansi] [--to NICK]
+python3 -m pytest -q tests/test_presepe.py tests/test_ircpace.py
 ```
 
 ## Una partita per canale

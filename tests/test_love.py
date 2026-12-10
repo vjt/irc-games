@@ -565,3 +565,77 @@ def test_daemon_needs_log_fifo_and_channels(monkeypatch):
     monkeypatch.setattr(love, "CHANNELS", set())
     with pytest.raises(SystemExit, match="LOVE_CHANS"):
         love.daemon()
+
+
+# ------------------------------------------------------------------ presepe
+def presepe_love(seed=1, cooldown=600, **kw):
+    return love.Love(rng=random.Random(seed), cooldown=2, chans=CHANS,
+                     presepe_cooldown=cooldown, **kw)
+
+
+def test_presepe_is_a_scene_and_a_greeting_for_the_target():
+    import presepe
+    lv = presepe_love()
+    chan, lines = lv.handle(line("erin", "#games", "!presepe dave"), now=0)
+    assert chan == "#games" and isinstance(lines, list)
+    assert len(lines) == presepe.ART_H + 1
+    assert "\x02dave\x02" in lines[-1] and "erin" not in lines[-1]
+    # nudo: gli auguri vanno a chi l'ha chiesto; al bot: tornano indietro
+    lv = presepe_love()
+    assert "\x02erin\x02" in lv.handle(line("erin", "#games", "!presepe"), now=0)[1][-1]
+    lv = presepe_love()
+    out = lv.handle(line("erin", "#games", f"!PRESEPE {love.BOT_NICK}"), now=0)
+    assert "\x02erin\x02" in out[1][-1]
+
+
+def test_presepe_is_deterministic_under_a_seeded_rng():
+    a = presepe_love(7).handle(line("erin", "#games", "!presepe"), now=0)
+    b = presepe_love(7).handle(line("erin", "#games", "!presepe"), now=0)
+    c = presepe_love(8).handle(line("erin", "#games", "!presepe"), now=0)
+    assert a == b and a != c
+
+
+def test_presepe_cooldown_says_it_once_then_silence():
+    import presepe
+    lv = presepe_love(cooldown=600)
+    assert isinstance(lv.handle(line("a", "#games", "!presepe"), now=0)[1], list)
+    # dentro il cooldown: una riga sola, che dice quanto manca
+    chan, text = lv.handle(line("b", "#games", "!presepe"), now=60)
+    assert isinstance(text, str) and "9 minuti" in text
+    assert any(text == c.format(fra="9 minuti") for c in presepe.CHIUSO)
+    # poi niente, per quanti presepi chiedano
+    for t in (70, 200, 599):
+        assert lv.handle(line("c", "#games", "!presepe"), now=t) is None
+    # gli altri comandi non sono toccati
+    assert lv.handle(line("c", "#games", "!love d"), now=300)
+    # passato il cooldown, un presepe nuovo, e il giro ricomincia
+    assert isinstance(lv.handle(line("a", "#games", "!presepe"), now=600)[1], list)
+    assert isinstance(lv.handle(line("a", "#games", "!presepe"), now=605)[1], str)
+
+
+def test_presepe_cooldown_is_per_channel():
+    lv = presepe_love()
+    assert isinstance(lv.handle(line("a", "#games", "!presepe"), now=0)[1], list)
+    assert isinstance(lv.handle(line("a", "#chat", "!presepe"), now=1)[1], list)
+
+
+def test_presepe_greetings_go_round_the_deck():
+    import presepe
+    lv = presepe_love(cooldown=0)
+    seen = {lv.handle(line("a", "#games", "!presepe b"), now=i * 10)[1][-1]
+            for i in range(len(presepe.AUGURI))}
+    assert len(seen) == len(presepe.AUGURI)
+
+
+def test_presepe_obeys_only_and_skip():
+    lv = presepe_love(only=love.parse_skip("presepe:#chat"))
+    assert lv.handle(line("a", "#games", "!presepe"), now=0) is None
+    assert lv.handle(line("a", "#chat", "!presepe"), now=0)
+    lv = presepe_love(skip=love.parse_skip("#chat:presepe"))
+    assert lv.handle(line("a", "#chat", "!presepe"), now=0) is None
+
+
+def test_wire_params_for_the_flood_clock():
+    assert love.params("#c", "ciao") == "#c :ciao"
+    assert love.params("#c", "/me schiaffeggia x") == "#c :\x01ACTION schiaffeggia x\x01"
+    assert love.wire("/me x") == ("ACT", "x")

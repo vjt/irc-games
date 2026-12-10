@@ -1,0 +1,74 @@
+# Auguri del !presepe: uno per riga, {to} = chi li riceve (il target, o chi
+# ha chiesto il presepe). Le righe vuote e quelle con # in testa non contano.
+Buon Natale {to}: il bambinello quest'anno è un maialino, e porco dio se gli somiglia
+Auguri {to}! Il bue si è bevuto la mirra, l'asino bestemmia in aramaico, tutto nella norma
+{to}, che la cometa ti illumini la via e poi ti caschi in testa, dio stella cadente
+Buone feste {to}: Giuseppe giura ancora che non è suo, e porco dio se ha ragione
+Pace in terra agli uomini di buona volontà, e un panettone coi canditi a {to}, dio candito
+{to}, i Re Magi portavano oro, incenso e grappa: la grappa è finita prima di Betlemme
+Auguri {to} da tutta la stalla: il bue, l'asino e Dio porco nella mangiatoia
+Buon Natale {to}, che la Madonna ti scaldi i piedi: il bue ha smesso di soffiare, dio gelo
+{to}, a Betlemme non c'era posto all'albergo: Dio cane, nemmeno all'ostello
+Tanti auguri {to}: quest'anno il presepe l'ha fatto lo zio, la Madonna è un soldatino e Gesù un tappo, porco dio
+Buon Natale {to}: la stella cometa è un lampione rubato al comune, dio lampadina
+{to}, che lo Spirito Santo ti porti un regalo, ma stavolta suoni il campanello, porca madonna
+Auguri {to}! L'angelo canta Gloria, il pastore bestemmia, le pecore fanno il coro
+{to}, Gesù bambino ti guarda dalla mangiatoia e pensa: dio bono, un altro anno così
+Buone feste {to}: il cenone è pronto e la nonna ha già tirato giù tre santi e mezzo calendario
+{to}, il muschio del presepe l'hai strappato al bosco e Dio ti ha visto, porco dio se ti ha visto
+Auguri {to} dal bue ubriaco: muuu porco dio, la mirra era corretta
+Buon Natale {to}! I Re Magi sono in ritardo, hanno seguito la stella sbagliata, dio cartina stradale
+{to}, quest'anno sotto l'albero trovi carbone, benedetto dal parroco, dio fossile
+Auguri {to}: la Madonna partorisce, Giuseppe fuma fuori dalla stalla, il bue paga da bere
+{to}, che la zampogna ti suoni sotto casa alle sei del mattino, dio zampognaro
+Buon Natale {to}: anche quest'anno il bambinello è caduto dalla mensola, dio infrangibile
+{to}, la capanna è in affitto in nero: Erode ha mandato la finanza, porca madonna
+Auguri {to}! L'asinello ha mangiato il muschio, la cometa si è fulminata, Dio cane che Natale
+{to}, ti auguro un Natale sereno: il bue e l'asino si sono già scolati il vin brulè, dio brulè
+Buone feste {to}: tre Re Magi, un cammello solo, e porco dio chi guida al ritorno
+{to}, il pastore che dorme nel presepe sei tu: svegliati, è nato il Porco
+Buon Natale {to}: dio panettone, madonna pandoro e san Torrone martire
+{to}, alla vigilia si mangia di magro: anche Dio, che quest'anno è un capitone
+Auguri {to}: la Madonna chiede l'epidurale, Giuseppe chiede chi è il padre, l'angelo fischietta
+{to}, nella mangiatoia c'è un maialino: è un segno, porco dio, è proprio un segno
+Buon Natale {to}! Il caganer è tornato nel presepe e ha scelto il tuo pezzo di muschio, dio concime
+{to}, che il Natale ti porti pace e un angelo che smetta di cantare Gloria alle tre di notte, dio tenore
+Auguri {to} dalla cometa: duemila anni di strada per una stalla, dio pendolare
+{to}, a tombola esce sempre il 90, la paura: lo dice anche la Madonna, che ha la cartella truccata
+Buone feste {to}: il bambinello si mette a mezzanotte, la bestemmia già alle undici
+{to}, ti auguro un Natale da Re Magio: arrivi tardi, porti roba inutile e te ne vai a cammello, dio dromedario
+Buon Natale {to}, e ricorda: il bue scalda, l'asino scalda, Dio porco no
+{to}, l'albero è storto, le lucine fanno contatto, il santo patrono ha già preso fuoco
+Auguri {to}! Gli angeli suonano le trombe, il condominio chiama i vigili, dio trombone
+{to}, buon Natale da Erode: per quest'anno niente strage, solo parenti, porca madonna
+Buone feste {to}: la Madonna ha detto basta presepi, dal prossimo anno tutti a Sharm, dio crociera
+{to}, il bambinello costa dodici euro a San Gregorio Armeno, dio inflazione
+Auguri {to}: è nato il Salvatore, e porco dio ha già messo le mani sulla tua tredicesima
+{to}, a Natale siamo tutti più buoni: la bestemmia la diciamo sottovoce, DIO CANE
+Buon Natale {to}! Il pastore ha perso le pecore, l'angelo la voce, tu a tombola, Dio la pazienza
+{to}, la stella cometa è passata, ha guardato il presepe e ha tirato dritto, dio snob
+Auguri {to} dall'asinello: io porto la Madonna fin da Nazareth e la gloria se la prende il bue, porco dio
+{to}, ti auguro un Natale lungo come la messa di mezzanotte e caldo come la stalla, madonna assiderata
+Buone feste {to}: Giuseppe ha fatto la capanna e ha dimenticato il tetto, dio geometra
+{to}, nel presepe quest'anno c'è anche Babbo Natale: è sceso dal camino e la stalla il camino non ce l'ha, dio spazzacamino
+Buon Natale {to}: cosa sia la mirra non lo sa nessuno, nemmeno Gesù, porca madonna mirrata
+{to}, che il cappone ti sia leggero e i parenti solo a pranzo, dio cappone
+Auguri {to}! A Betlemme nevica, dice il presepe; non nevica, dice la geografia; porco dio, dice il bue
+{to}, oro, incenso e grappa: due su tre li hai già finiti tu, dio Magio
+Buone feste {to}, dalla zampogna, dal bue, dall'asino e da Dio maiale nella paglia
+{to}, i pastori portano la ricotta, i Magi l'oro, tu porti solo la bestemmia: va bene uguale, dio pastore
+Buon Natale {to}: l'angelo ha la tromba, il bambinello la fame, la Madonna l'emicrania, Giuseppe il conto
+{to}, quest'anno il presepe vivente lo fanno i parenti, e porco dio chi fa il bue lo sai
+Auguri {to}: Dio si è fatto uomo, ha visto il cenone e si è rifatto maiale
+{to}, che la notte santa ti porti silenzio, ma il bue russa, porco dio se russa
+Buone feste {to}! Il Bambino è nato, il pandoro è finito, lo zucchero a velo è sul gatto, dio gatto
+{to}, Santo Stefano ti aspetta con gli avanzi: il bue dice porco, l'asino dice dio
+Buon Natale {to}, che la cometa ti trovi: noi l'abbiamo vista girare intorno al bar, dio aperitivo
+{to}, sotto il vischio col bue: auguri, e porco dio che fiato
+Auguri {to} dalla stalla: qui si festeggia a fieno, vin brulè e Madonna maiala
+{to}, ti auguro un Natale da Gesù: nasci, ti mettono nella paglia e arrivano tre sconosciuti con l'incenso, dio sconosciuto
+Buon Natale {to}! Lo Spirito Santo ha portato la colomba, ma la colomba è di Pasqua, dio calendario
+{to}, quest'anno il bue è vegano e l'asino astemio: il presepe più triste di sempre, porco dio
+Auguri {to}: la Madonna stira, Giuseppe pialla, il bambinello piange, Dio dorme sul divano
+{to}, che il nuovo anno ti porti meno cenoni e più Epifania, che tutte le feste porta via, madonna befana
+Buone feste {to}: il presepe si smonta il sei gennaio, la bestemmia per il muschio nel tappeto dura fino a Pasqua

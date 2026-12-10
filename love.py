@@ -57,6 +57,8 @@ Env:
                  the other bots of the channel here)
   LOVE_JOIN_EVERY seconds before the same nick gets it again in the same
                  channel (default 1800, half an hour)
+  LOVE_PRESEPE_COOLDOWN seconds between two `!presepe` in the same channel
+                 (default 600)
 
 Disagio on join: whoever joins gets a disagio, minding join floods. Same
 deck and round as `!disagio` in that channel, same
@@ -66,16 +68,29 @@ after the bot's own JOIN; nothing for whoever comes back from a netsplit (a
 10 s is a split or a botnet: the channel gets ONE «troppo disagio» line (at
 most one per 10 min) and then 120 s of silence on JOINs.
 Anti-flood memory is RAM only.
+
+`!presepe [nick]`: a nativity scene in colours, 12 lines of ASCII composed
+at random by presepe.py, and one greeting from its deck, aimed at the nick
+(or at whoever asked). One per channel every LOVE_PRESEPE_COOLDOWN; inside
+it, one line says when it reopens, once, then silence.
+
+Every line goes out through one queue paced by ircpace.py, at the rate the
+ircd parses: a scene written in one go is an Excess Flood.
 """
 
 import json
 import os
+import queue
 import random
 import re
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
+
+import ircpace
+import presepe
 
 LOG = os.environ.get("LOVE_LOG", "").strip()
 FIFO = os.environ.get("LOVE_FIFO")          # None: not set; '': mute
@@ -88,6 +103,7 @@ COOLDOWN_SEC = float(os.environ.get("LOVE_COOLDOWN", "2"))
 # whoever typed it.
 BOT_NICK = os.environ.get("LOVE_NICK", "").strip() or "gamebot"
 STATE = os.environ.get("LOVE_STATE") or None
+PRESEPE_COOLDOWN = float(os.environ.get("LOVE_PRESEPE_COOLDOWN", "600"))
 
 
 def parse_skip(spec):
@@ -1623,7 +1639,7 @@ POOLS = {"love": PHRASES, "slap": SLAP_PHRASES, "pernacchio": PERNACCHIO_PHRASES
          "disagio": DISAGIO_PHRASES}
 # Commands that a bare call aims at the caller (with !disagio the target is
 # whoever sends the command). Everything else stays silent when bare.
-SELF_TARGET = {"disagio"}
+SELF_TARGET = {"disagio", "presepe"}
 # alias -> command: people type the feminine.
 ALIASES = {"pernacchia": "pernacchio", "prrr": "pernacchio",
            "sessualizza": "sessua",
@@ -1635,7 +1651,7 @@ PRIVMSG_PAT = re.compile(
 # `!love` then whitespace or end: `!lovely` is not the command. Only the first
 # word is the target, like the old bot ("!love inverno nucleare" -> inverno).
 CMD_PAT = re.compile(
-    r'^\s*!(?P<cmd>' + '|'.join([*POOLS, *ALIASES]) + r')(?:\s+(?P<to>\S+).*)?\s*$', re.I)
+    r'^\s*!(?P<cmd>' + '|'.join([*POOLS, *ALIASES, "presepe"]) + r')(?:\s+(?P<to>\S+).*)?\s*$', re.I)
 # mIRC colour codes carry their parameters as plain digits: stripping the
 # \x03 byte alone turns `!sessua ^C4,20^C13,37` into the nick «4,2013,37»
 # Eat the numbers with the byte, and the
@@ -1715,6 +1731,22 @@ def deal(rng, pool, said, last=None):
     return p
 
 
+def wire(text):
+    """(verb, text) as the FIFO gets it. A `/me ` phrase (the !slap pool)
+    goes out as a CTCP ACTION, like a real slap."""
+    if text.startswith("/me "):
+        return "ACT", text[4:]
+    return "SAY", text
+
+
+def params(chan, text):
+    """What the ircd sees after the command word, for its flood clock."""
+    verb, text = wire(text)
+    if verb == "ACT":
+        text = f"\x01ACTION {text}\x01"
+    return f"{chan} :{text}"
+
+
 def say(chan, text):
     """One line to the bot FIFO. Non-blocking open: no reader means ENXIO and a
     skipped line, not a daemon wedged forever on a dead bot."""
@@ -1725,10 +1757,8 @@ def say(chan, text):
     except OSError:
         return
     try:
-        # SAY:love — origin tag, log-only; see bot.py process_cmd. A `/me `
-        # phrase (the !slap pool) goes out as a CTCP ACTION, like a real slap.
-        verb = "ACT" if text.startswith("/me ") else "SAY"
-        text = text[4:] if verb == "ACT" else text
+        # SAY:love — origin tag, log-only; see bot.py process_cmd.
+        verb, text = wire(text)
         os.write(fd, f"{verb}:love {chan} {text}\n".encode())
     except OSError:
         pass
@@ -1743,7 +1773,7 @@ class Love:
 
     def __init__(self, rng=None, cooldown=COOLDOWN_SEC, chans=None, skip=None,
                  only=None, state=STATE, onjoin=None, join_skip=None,
-                 join_every=JOIN_EVERY):
+                 join_every=JOIN_EVERY, presepe_cooldown=PRESEPE_COOLDOWN):
         self.rng = rng or random.Random()
         self.cooldown = cooldown
         self.chans = CHANNELS if chans is None else chans
@@ -1752,6 +1782,10 @@ class Love:
         self.onjoin = ONJOIN if onjoin is None else onjoin
         self.join_skip = JOIN_SKIP if join_skip is None else join_skip
         self.join_every = join_every
+        # !presepe, RAM only: per channel the last scene, and whether the
+        # «come back later» line was already said since.
+        self.presepe_cooldown = presepe_cooldown
+        self.presepe_at, self.presepe_told = {}, set()
         # On-join anti-flood, RAM only: per channel the recent JOINs, the
         # recent lines, the end of a burst's silence, the last «troppo», the
         # bot's own JOIN; per (channel, nick) the last line; per nick the
@@ -1805,12 +1839,36 @@ class Love:
         now = time.time() if now is None else now
         if now - self.last_at.get(key, float("-inf")) < self.cooldown:
             return None
+        if cmd == "presepe":
+            return self.presepe(chan, to, now)
         said = self.said.setdefault(f"{key} {cmd}", set())
         phrase = deal(self.rng, POOLS[cmd], said, self.last_phrase.get(key))
         self.last_at[key] = now
         self.last_phrase[key] = phrase
         self.save()
         return chan, render(phrase, frm, to)
+
+    def presepe(self, chan, to, now):
+        """(chan, [the scene's lines + the greeting]), or the one line of
+        a closed presepe, or None."""
+        key = chan.lower()
+        wait = self.presepe_at.get(key, float("-inf")) + self.presepe_cooldown - now
+        if wait > 0:
+            if key in self.presepe_told:
+                return None
+            self.presepe_told.add(key)
+            self.last_at[key] = now
+            return chan, presepe.chiuso(self.rng, wait)
+        self.presepe_at[key] = now
+        self.presepe_told.discard(key)
+        self.last_at[key] = now
+        deck = f"{key} presepe"
+        said = self.said.setdefault(deck, set())
+        greeting = deal(self.rng, presepe.AUGURI, said, self.last_phrase.get(deck))
+        self.last_phrase[deck] = greeting
+        self.save()
+        lines = presepe.scene(random.Random(self.rng.random()))
+        return chan, lines + [presepe.greeting(greeting, to)]
 
     def arrival(self, line, now=None):
         """A JOIN in a LOVE_ONJOIN channel -> (chan, a disagio aimed at whoever
@@ -1877,6 +1935,16 @@ class Love:
         return chan, render(phrase, nick, nick)
 
 
+def speaker(lines, pacer):
+    """Drain the queue into the FIFO, each line when the ircd will parse it
+    on arrival. One queue for every command, so a line never overtakes the
+    scene it would cut in half."""
+    while True:
+        chan, text = lines.get()
+        pacer.wait(params(chan, text))
+        say(chan, text)
+
+
 def daemon():
     if not LOG:
         sys.exit("LOVE_LOG is required")
@@ -1885,12 +1953,18 @@ def daemon():
     if not CHANNELS:
         sys.exit("LOVE_CHANS is required")
     love = Love()
+    pacer = ircpace.Pacer("love")
+    lines = queue.Queue()
+    threading.Thread(target=speaker, args=(lines, pacer), daemon=True).start()
     p = subprocess.Popen(["tail", "-F", "-n", "0", LOG],
                          stdout=subprocess.PIPE, text=True, errors="replace")
     for line in p.stdout:
+        pacer.observe(line)
         out = love.handle(line)
         if out:
-            say(*out)
+            chan, text = out
+            for t in [text] if isinstance(text, str) else text:
+                lines.put((chan, t))
 
 
 def main():
