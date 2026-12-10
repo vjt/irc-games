@@ -413,15 +413,15 @@ assert "se l'e' presa frank" in sent[-1][2], sent[-1][2]
 assert d3["nuns"][sc] is not None, d3["nuns"]
 print("ok: .chiestato dice chi ha fatto cosa all'ultima suora, e non gioca")
 
-# --- pew / pewpew, alias di bang ---------------------------------------------
+# --- pew / pewpew / pem, alias di bang------------------------------------------
 # Il punto e' che arrivino a handle() gia' normalizzati in "bang", col punto
 # come col botto, e che `.pewpewpew` NON passi: la coda vuole uno spazio.
-for testo in (".pew", "!pew", ".pewpew", "!PewPew", ".pew a caso"):
+for testo in (".pew", "!pew", ".pewpew", "!PewPew", ".pew a caso", "!pem", ".pem", ".PEM a caso"):
     m = suore.CMD_PAT.match(testo)
     assert m, testo
     c = m.group("cmd").lower()
     assert suore.ALIAS.get(c, c) == "bang", (testo, c)
-for testo in (".pewpewpew", ".pewa", "pew"):
+for testo in (".pewpewpew", ".pewa", "pew", ".pempem", "pem"):
     assert not suore.CMD_PAT.match(testo), testo
 
 d4 = suore.empty()
@@ -434,7 +434,7 @@ riga = ("11:11:11 < :alice!~alice@trusted.example.com "
 assert suore.process(suore.SCOPES[sc][0], riga, d4, 5.0)
 assert d4["nuns"][sc] is None, d4["nuns"]
 assert d4["scores"][sc]["alice"]["kills"] == 1, d4["scores"]
-print("ok: pew e pewpew sparano come bang")
+print("ok: pew, pewpew e pem sparano come bang")
 
 
 # --- late_by: chi ha steso la suora non l'ha "mancata" ----------------------
