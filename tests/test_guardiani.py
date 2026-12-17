@@ -57,6 +57,16 @@ def setup(names="@gamebot pippo"):
 def run(world, guard, line):
     out = []
     g.feed(world, guard, line, out)
+    guard.flush(out)
+    return [cmd for _, cmd in out]
+
+
+def burst(world, guard, lines):
+    """Lines read together from the log: one flush at the end, as in main()."""
+    out = []
+    for line in lines:
+        g.feed(world, guard, line, out)
+    guard.flush(out)
     return [cmd for _, cmd in out]
 
 
@@ -468,3 +478,46 @@ def test_main_needs_logs_fifos_and_masks(monkeypatch):
     monkeypatch.setattr(g, "MASKS", set())
     with pytest.raises(SystemExit, match="GUARD_MASKS"):
         g.main()
+
+
+# Netjoin: dopo uno split il server rimanda tutti i JOIN insieme, poi ridà lui gli op.
+# Ogni JOIN oppa solo chi entra, e gli op di una raffica escono a tre per riga.
+
+def test_join_ops_only_the_joiner():
+    w, gd = setup()
+    assert run(w, gd, L(OWNER, "JOIN #c")) == ["RAW:guard MODE #c +o alice"]
+    # alice is not opped yet: bob's join must not op her again.
+    assert run(w, gd, L(FRIEND_B, "JOIN #c")) == ["RAW:guard MODE #c +o bob"]
+
+
+def test_netjoin_ops_batched_once_each():
+    w, gd = setup()
+    out = burst(w, gd, [L(s, "JOIN #c") for s in (OWNER, FRIEND_B, FRIEND_C, FRIEND_D)])
+    assert out == ["RAW:guard MODE #c +ooo alice bob carol", "RAW:guard MODE #c +o dave"]
+
+
+def test_netjoin_server_reop_drops_pending():
+    w, gd = setup()
+    out = burst(w, gd, [L(s, "JOIN #c") for s in (OWNER, FRIEND_B, FRIEND_C)]
+                + [L("irc.example", "MODE #c +oo alice bob")])
+    assert out == ["RAW:guard MODE #c +o carol"]
+
+
+def test_netjoin_quit_drops_pending():
+    w, gd = setup()
+    out = burst(w, gd, [L(OWNER, "JOIN #c"), L(FRIEND_B, "JOIN #c"), L(OWNER, "QUIT :split")])
+    assert out == ["RAW:guard MODE #c +o bob"]
+
+
+def test_netjoin_nick_change_keeps_pending():
+    w, gd = setup()
+    out = burst(w, gd, [L(OWNER, "JOIN #c"), L(OWNER, "NICK alice2")])
+    assert out == ["RAW:guard MODE #c +o alice2"]
+
+
+def test_replay_sends_nothing():
+    w, gd = setup()
+    g.feed(w, gd, L(OWNER, "JOIN #c"), None)
+    out = []
+    gd.flush(out)
+    assert out == []

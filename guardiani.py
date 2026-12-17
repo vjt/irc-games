@@ -112,6 +112,7 @@ class Guard:
         self.world, self.fifo = world, fifo
         self.me = None
         self.chans = {}         # chan -> {nick_cf: is_op}
+        self.pending = {}       # chan -> {nick_cf}: to op at the next flush
         world.guards.append(self)
 
     def op(self, chan):
@@ -121,13 +122,26 @@ class Guard:
         if out is not None:
             out.append((self.fifo, line))
 
-    def op_protected(self, chan, out):
-        """Op every protected nick sitting in `chan` without ops."""
-        if not self.op(chan):
+    def op_protected(self, chan, out, only=None):
+        """Queue for the next flush every protected nick in `chan` (or just
+        `only`) sitting there without ops. Nothing is queued on replay."""
+        if out is None or not self.op(chan):
             return
-        for n, is_op in self.chans[chan].items():
-            if not is_op and self.world.trusted(n) and n != self.me.casefold():
-                self.send(f"RAW:guard MODE {chan} +o {self.world.nicks[n]}", out)
+        nicks = self.chans[chan] if only is None else (only,)
+        self.pending.setdefault(chan, set()).update(nicks)
+
+    def flush(self, out):
+        """Op what was queued, three per line: once per nick, and only those
+        still in the channel without ops. A netjoin lands in one read with the
+        server's own re-ops, and the bot does not flood itself off the server."""
+        for chan, queued in self.pending.items():
+            if not self.op(chan):
+                continue
+            todo = [self.world.nicks.get(n, n) for n, is_op in self.chans[chan].items()
+                    if n in queued and not is_op and self.world.trusted(n)
+                    and n != self.me.casefold()]
+            self.modes(chan, "+", "o", todo, out)
+        self.pending = {}
 
     def modes(self, chan, sign, letter, args, out):
         """Send `sign letter*n args` in batches the server accepts."""
@@ -174,7 +188,7 @@ class Guard:
         user_actor = bool(bang) and not self.world.trusted_mask(mask)
 
         if cmd == "001" and a:
-            self.me, self.chans = a[0], {}
+            self.me, self.chans, self.pending = a[0], {}, {}
         elif cmd == "353" and len(a) >= 4:
             chan = a[2].casefold()
             for n in a[3].split():
@@ -202,7 +216,7 @@ class Guard:
                 self.chans[chan] = {}
             self.chans.setdefault(chan, {})[cf] = False
             if self.world.trusted(cf):
-                self.op_protected(chan, out)
+                self.op_protected(chan, out, only=cf)
         elif cmd == "PART" and a:
             self.chans.get(a[0].casefold(), {}).pop(cf, None)
             if self.me and cf == self.me.casefold():
@@ -215,6 +229,10 @@ class Guard:
             for members in self.chans.values():
                 if cf in members:
                     members[new.casefold()] = members.pop(cf)
+            for queued in self.pending.values():
+                if cf in queued:
+                    queued.discard(cf)
+                    queued.add(new.casefold())
             if self.me and cf == self.me.casefold():
                 self.me = new
         elif cmd == "KICK" and len(a) >= 2:
@@ -359,16 +377,23 @@ def main():
     for guard in guards.values():
         for chan in guard.chans:
             write(guard.fifo, f"RAW:guard WHO {chan}")
-    p = subprocess.Popen(["tail", "-F", "-n", "0", *LOGS],
-                         stdout=subprocess.PIPE, text=True, errors="replace")
+    p = subprocess.Popen(["tail", "-F", "-n", "0", *LOGS], stdout=subprocess.PIPE)
     guard = guards[LOGS[0]]
-    for line in p.stdout:
-        m = re.fullmatch(r"==> (.*) <==\n?", line)
-        if m and m.group(1) in guards:
-            guard = guards[m.group(1)]
-            continue
+    fd, rest = p.stdout.fileno(), b""
+    # One read takes whatever tail has written so far: a netjoin arrives as one
+    # burst, and its ops go out batched at the flush after it.
+    while chunk := os.read(fd, 65536):
+        *lines, rest = (rest + chunk).split(b"\n")
         out = []
-        feed(world, guard, line, out)
+        for raw in lines:
+            line = raw.decode(errors="replace")
+            m = re.fullmatch(r"==> (.*) <==", line)
+            if m and m.group(1) in guards:
+                guard = guards[m.group(1)]
+                continue
+            feed(world, guard, line, out)
+        for gd in guards.values():
+            gd.flush(out)
         for fifo, cmd in out:
             write(fifo, cmd)
 
