@@ -77,9 +77,10 @@ Env:
   SUORE_STAT_URL  la pagina delle classifiche, per `.stats` (vuota: `.stats`
                 lo dice e basta)
 """
-import json, os, random, re, select, subprocess, sys, time
+import json, os, random, re, select, sys, time
 from pathlib import Path
 
+import ircgame
 import suore_events
 import suore_stats
 
@@ -1194,11 +1195,9 @@ def daemon():
 
     # Un tail per rete. `tail -F` e non `-f`: i bot.log ruotano, e con -f dopo
     # una rotazione il sidecar resta attaccato all'inode morto e ammutolisce.
-    tails = {}
-    for net in NETS:
-        p = subprocess.Popen(["tail", "-F", "-n", "0", net.log],
-                             stdout=subprocess.PIPE, text=True, errors="replace")
-        tails[p.stdout] = (net, p)
+    # Letti con ircgame.Tail e non con readline(): vedi LineReader, e' qui che
+    # un `.bang` e' rimasto quattro secondi in un buffer.
+    tails = {ircgame.Tail(net.log): net for net in NETS}
 
     while True:
         # Timeout corto: i tail sono bloccanti, ma la comparsa e' a tempo e deve
@@ -1206,16 +1205,17 @@ def daemon():
         ready, _, _ = select.select(list(tails), [], [], 5.0)
         now = time.time()
         dirty = False
-        for stream in ready:
-            net, _p = tails[stream]
-            line = stream.readline()
-            if not line:
+        for tail in ready:
+            net = tails[tail]
+            lines = tail.read()
+            if tail.eof:
                 # Quel tail è morto: senza di lui quella rete è cieca, e un
                 # sidecar mezzo sordo che finge di funzionare è peggio di uno
                 # spento. Esce, e systemd lo rialza con tutti i tail nuovi.
                 raise SystemExit(f"suore: il tail di {net.name} ({net.log}) è morto")
-            if process(net, line, data, now):
-                dirty = True
+            for line in lines:
+                if process(net, line, data, now):
+                    dirty = True
         for scope, at in list(data["next_spawn"].items()):
             if at and now >= at and spawn(data, scope, now):
                 dirty = True

@@ -71,7 +71,6 @@ import os
 import random
 import re
 import select
-import subprocess
 import sys
 import time
 import unicodedata
@@ -1028,8 +1027,7 @@ class Impiccato:
     # --- daemon ----------------------------------------------------------
 
     def run(self):
-        p = subprocess.Popen(["tail", "-F", "-n", "0", self.log],
-                             stdout=subprocess.PIPE, text=True, errors="replace")
+        tail = ircgame.Tail(self.log)
         # Il tail parte PRIMA del NAMES, sennò la risposta puo' arrivare nel
         # log prima che qualcuno la stia leggendo.
         time.sleep(1)
@@ -1037,22 +1035,23 @@ class Impiccato:
             self._fifo("RAW", "NAMES", chan)
         try:
             while True:
-                r, _, _ = select.select([p.stdout], [], [], TICK)
+                r, _, _ = select.select([tail], [], [], TICK)
                 if r:
-                    line = p.stdout.readline()
-                    if not line:
+                    lines = tail.read()
+                    if tail.eof:
                         break
-                    self.track(line)
-                    m = PRIVMSG_PAT.search(line)
-                    if m and self.handle(m.group("nick"), m.group("chan"),
-                                         m.group("text")):
-                        save_state(self.state_path, self.state)
+                    for line in lines:
+                        self.track(line)
+                        m = PRIVMSG_PAT.search(line)
+                        if m and self.handle(m.group("nick"), m.group("chan"),
+                                             m.group("text")):
+                            save_state(self.state_path, self.state)
                 elif self.tick():
                     save_state(self.state_path, self.state)
                 # i lucchetti seguono le partite, qualunque strada le chiuda
                 self.lock.sync(self.state["games"])
         finally:
-            p.terminate()
+            tail.close()
 
 
 # ------------------------------------------------------------------- selftest

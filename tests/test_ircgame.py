@@ -223,3 +223,52 @@ def test_nick_aliases(monkeypatch):
     monkeypatch.setenv("X_ALIASES", "senzauguale")
     with pytest.raises(SystemExit):
         G.nick_aliases("X_ALIASES")
+
+
+def test_line_reader_tutte_le_righe_di_una_lettura():
+    """Due righe arrivate insieme escono dalla stessa lettura. Con select() +
+    readline() la seconda restava nel buffer di Python, che select() non vede,
+    fino alla riga successiva (suore 2026-12-19: un `.bang` sparato nello
+    stesso secondo del vincitore servito 4 s dopo, «l'hai mancata per 4.0
+    secondi»)."""
+    r, w = os.pipe()
+    t = G.LineReader(r)
+    assert t.fileno() == r
+    os.write(w, b"a\nb\n")
+    assert t.read() == ["a\n", "b\n"]
+    # pezzo di riga: aspetta il resto, anche a meta' di un carattere UTF-8
+    e = "è".encode()
+    os.write(w, b"c " + e[:1])
+    assert t.read() == []
+    os.write(w, e[1:] + b"\nd")
+    assert t.read() == ["c è\n"]
+    os.write(w, b"\n")
+    assert t.read() == ["d\n"]
+    assert not t.eof
+    os.close(w)
+    assert t.read() == [] and t.eof
+    os.close(r)
+
+
+def test_tail_righe_insieme_dal_file(tmp_path):
+    """Tail vero su un file: due righe scritte con una write() sola escono
+    entrambe dalla prima lettura dopo select()."""
+    import select
+    import time
+    log = tmp_path / "bot.log"
+    log.write_text("")
+    t = G.Tail(str(log))
+    try:
+        got = []
+        deadline = time.time() + 10
+        # tail -n 0 legge solo cio' che arriva dopo il suo avvio: si riscrive
+        # finche' la prima coppia non esce, poi si controlla che esca intera.
+        while not got and time.time() < deadline:
+            with log.open("a") as f:
+                f.write("uno\ndue\n")
+            if select.select([t], [], [], 0.5)[0]:
+                got = t.read()
+        assert got and len(got) % 2 == 0
+        assert got[-2:] == ["uno\n", "due\n"]
+    finally:
+        t.close()

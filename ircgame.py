@@ -21,6 +21,8 @@ Cosa c'e':
                    nessun bot di giochi esterno (IRCGAME_FOREIGN_BOTS) nel canale
   Outbox           la coda verso la FIFO: freno anti-flood, e sui canali +c
                    le righe escono senza codici (anche a posteriori, sul 404)
+  Tail, LineReader il bot.log (`tail -F`) per select(): ogni lettura da' TUTTE
+                   le righe arrivate, nessuna resta in un buffer invisibile
 
 Env comuni:
   IRCGAME_MAIN_NET      la rete il cui stato non ha suffisso (`<gioco>_state.json`
@@ -40,6 +42,7 @@ import fnmatch
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from collections import deque
@@ -463,6 +466,52 @@ def start_refusal(lock, tracker, chan, now=None):
             return busy_line(name)
     holder = lock.acquire(chan, now)
     return busy_line(holder) if holder else None
+
+
+class LineReader:
+    """Le righe di un fd, lette a byte, per un ciclo select().
+
+    MAI select() + readline() su un file di testo di Python: readline() legge
+    dal fd un blocco intero, ne restituisce UNA riga e tiene il resto nel suo
+    buffer, dove select() non guarda. Due righe arrivate insieme e la seconda
+    aspetta la riga dopo, che puo' arrivare fra secondi o fra ore, e viene
+    servita col `now` di quel momento (suore, 2026-12-19: un `.bang` sparato
+    nello stesso secondo del vincitore servito 4 s dopo, alla parolaccia
+    successiva: «l'hai mancata per 4.0 secondi»). Qui una lettura = tutte le
+    righe complete arrivate; il pezzo di riga senza `\\n` aspetta il resto."""
+
+    def __init__(self, fd):
+        self.fd = fd
+        self.buf = b""
+        self.eof = False
+
+    def fileno(self):
+        return self.fd
+
+    def read(self):
+        """Le righe complete arrivate, in ordine, col loro `\\n` come da
+        readline(). Blocca se il fd non e' pronto: va chiamata dopo select().
+        Fd chiuso: [] ed `eof` vero."""
+        chunk = os.read(self.fd, 65536)
+        if not chunk:
+            self.eof = True
+            return []
+        *lines, self.buf = (self.buf + chunk).split(b"\n")
+        return [ln.decode("utf-8", "replace") + "\n" for ln in lines]
+
+
+class Tail(LineReader):
+    """`tail -F -n 0` sui file dati, letto con LineReader. `-F` e non `-f`: i
+    bot.log ruotano, e con -f il tail resta attaccato all'inode morto."""
+
+    def __init__(self, *paths):
+        self.proc = subprocess.Popen(["tail", "-F", "-n", "0", *paths],
+                                     stdout=subprocess.PIPE)
+        super().__init__(self.proc.stdout.fileno())
+
+    def close(self):
+        self.proc.terminate()
+        self.proc.stdout.close()
 
 
 class Outbox:

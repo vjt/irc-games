@@ -70,7 +70,6 @@ import random
 import re
 import select
 import sqlite3
-import subprocess
 import sys
 import time
 import unicodedata
@@ -836,20 +835,19 @@ class Sillabah:
     # --- daemon ------------------------------------------------------------
 
     def run(self):
-        p = subprocess.Popen(["tail", "-F", "-n", "0", self.log],
-                             stdout=subprocess.PIPE, text=True, errors="replace")
+        tail = ircgame.Tail(self.log)
         time.sleep(1)                   # il tail prima del NAMES
         for chan in sorted(self.chans):  # chi c'e' (un bot esterno?) nei canali
             if self.talk:
                 ircgame.fifo_write(self.fifo, f"RAW:sillabah NAMES {chan}\n")
         try:
             while True:
-                r, _, _ = select.select([p.stdout], [], [], self.next_wake(time.time()))
+                r, _, _ = select.select([tail], [], [], self.next_wake(time.time()))
                 changed = False
-                if r:
-                    line = p.stdout.readline()
-                    if not line:
-                        break
+                lines = tail.read() if r else []
+                if tail.eof:
+                    break
+                for line in lines:
                     self.tracker.feed(line)
                     m = PRIVMSG_PAT.search(line)
                     if m and is_input(m):
@@ -862,7 +860,7 @@ class Sillabah:
                 # i lucchetti seguono le partite, qualunque strada le chiuda
                 self.lock.sync(self.state["games"])
         finally:
-            p.terminate()
+            tail.close()
 
 
 # ------------------------------------------------------------------- selftest

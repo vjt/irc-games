@@ -17,7 +17,6 @@ Ogni gioco e' una sottoclasse che mette le regole negli agganci:
 import random
 import re
 import select
-import subprocess
 import sys
 import time
 from collections import deque
@@ -483,8 +482,7 @@ class Tavolo:
         self.lock.sync(self.games)      # qualunque strada abbia chiuso, si molla
 
     def run(self):
-        p = subprocess.Popen(["tail", "-F", "-n", "0", self.log],
-                             stdout=subprocess.PIPE, text=True, errors="replace")
+        tail = ircgame.Tail(self.log)
         time.sleep(1)
         for chan in sorted(self.chans):     # la fotografia di op e modi
             self.out.raw(f"NAMES {chan}")
@@ -492,12 +490,12 @@ class Tavolo:
         wait = 0.2
         try:
             while True:
-                r, _, _ = select.select([p.stdout], [], [], wait)
+                r, _, _ = select.select([tail], [], [], wait)
                 now = time.time()
-                if r:
-                    line = p.stdout.readline()
-                    if not line:
-                        break
+                lines = tail.read() if r else []
+                if tail.eof:
+                    break
+                for line in lines:
                     self.track(line, now)
                     m = PRIVMSG_PAT.search(line)
                     if m and not m.group("text").startswith("\x01"):
@@ -511,7 +509,7 @@ class Tavolo:
                            + [g["deadline"] - now for g in self.games.values()])
                 wait = max(0.2, wait)
         finally:
-            p.terminate()
+            tail.close()
 
     # --- agganci del gioco ---------------------------------------------------
 
