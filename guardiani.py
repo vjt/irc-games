@@ -71,6 +71,11 @@ BITCH = {c.strip().casefold() for c in os.environ.get("GUARD_BITCH", "").split("
          if c.strip()}
 # ircd 2.11 takes at most three parameterised modes per MODE line.
 MODES_PER_LINE = 3
+# The defence (deop, kick, undoing +R or a lockout) as FIFO verb. A bot whose
+# outbox has a first lane (claude-ircbot's FIRST) sends it ahead of the re-ops
+# a netjoin queued; GUARD_FIRST=1 says the bots behind GUARD_FIFO have it.
+# Without it, RAW: a bot that does not know FIRST would drop the line.
+DEFEND = "FIRST" if os.environ.get("GUARD_FIRST") == "1" else "RAW"
 
 KICK_MSGS = ["ao?!", "ao?! ma che fai", "ao?! giù le mani", "ao?! e mo' esci"]
 
@@ -156,11 +161,11 @@ class Guard:
             self.modes(chan, "+", "o", todo, out)
         self.pending = {}
 
-    def modes(self, chan, sign, letter, args, out):
+    def modes(self, chan, sign, letter, args, out, verb="RAW"):
         """Send `sign letter*n args` in batches the server accepts."""
         for i in range(0, len(args), MODES_PER_LINE):
             batch = args[i:i + MODES_PER_LINE]
-            self.send(f"RAW:guard MODE {chan} {sign}{letter * len(batch)} {' '.join(batch)}", out)
+            self.send(f"{verb}:guard MODE {chan} {sign}{letter * len(batch)} {' '.join(batch)}", out)
 
     def bitch(self, chan, nick, user_actor, foreign_ops, r_changes, lockout,
               punished, out):
@@ -174,12 +179,12 @@ class Guard:
                 and nick not in deop:
             deop.append(nick)
         if deop:
-            self.modes(chan, "-", "o", deop, out)
+            self.modes(chan, "-", "o", deop, out, DEFEND)
         if user_actor:
             for sign, mask in r_changes:
-                self.send(f"RAW:guard MODE {chan} {'-' if sign == '+' else '+'}R {mask}", out)
+                self.send(f"{DEFEND}:guard MODE {chan} {'-' if sign == '+' else '+'}R {mask}", out)
             for letter, arg in lockout:
-                self.send(f"RAW:guard MODE {chan} -{letter}{' ' + arg if arg else ''}", out)
+                self.send(f"{DEFEND}:guard MODE {chan} -{letter}{' ' + arg if arg else ''}", out)
         if user_actor and not punished and (foreign_ops or lockout):
             self.punish(chan, nick, out)
 
@@ -189,11 +194,11 @@ class Guard:
             return
         deop = [self.world.nicks.get(n, n) for n, is_op in self.chans[chan].items()
                 if is_op and n != self.me.casefold() and not self.world.trusted(n)]
-        self.modes(chan, "-", "o", deop, out)
+        self.modes(chan, "-", "o", deop, out, DEFEND)
 
     def punish(self, chan, actor, out):
         if self.op(chan) and actor.casefold() in self.chans.get(chan, {}):
-            self.send(f"RAW:guard KICK {chan} {actor} :{random.choice(KICK_MSGS)}", out)
+            self.send(f"{DEFEND}:guard KICK {chan} {actor} :{random.choice(KICK_MSGS)}", out)
 
     def handle(self, src, cmd, a, out):
         nick, bang, mask = src.partition("!")

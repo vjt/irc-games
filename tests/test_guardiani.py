@@ -595,3 +595,16 @@ def test_reconnect_drops_the_ping_in_flight():
     read(w, gd, [L(OWNER, "JOIN #c")])
     g.feed(w, gd, L("irc.example", "001 gamebot :Welcome"), [])
     assert gd.sync is None and gd.pending == {}
+
+
+# With GUARD_FIRST=1 the defence jumps the bot's queue (claude-ircbot FIRST);
+# the re-ops stay RAW, behind it.
+
+def test_defence_goes_first_when_the_bots_have_it(monkeypatch):
+    monkeypatch.setattr(g, "DEFEND", "FIRST")
+    w, gd = setup()
+    run(w, gd, L(OWNER, "JOIN #c"))
+    run(w, gd, L(BOT, "MODE #c +o alice"))
+    out = run(w, gd, L(EVIL, "MODE #c -o alice"))
+    assert out[0].startswith("FIRST:guard KICK #c pippo :ao?!")
+    assert out[1] == "RAW:guard MODE #c +o alice"
