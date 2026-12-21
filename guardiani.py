@@ -52,7 +52,7 @@ Env:
                At least one mask, from either, is required.
   GUARD_BITCH  comma list of channels where bitch mode is on (default none)
 """
-import fnmatch, os, random, re, subprocess, sys
+import fnmatch, itertools, os, random, re, subprocess, sys
 
 from ircgame import read_list_file
 
@@ -112,7 +112,9 @@ class Guard:
         self.world, self.fifo = world, fifo
         self.me = None
         self.chans = {}         # chan -> {nick_cf: is_op}
-        self.pending = {}       # chan -> {nick_cf}: to op at the next flush
+        self.pending = {}       # chan -> {nick_cf}: to op once the server is caught up
+        self.sync = None        # the PING token in flight, if any
+        self.tokens = itertools.count(1)
         world.guards.append(self)
 
     def op(self, chan):
@@ -131,9 +133,20 @@ class Guard:
         self.pending.setdefault(chan, set()).update(nicks)
 
     def flush(self, out):
+        """Ops wait for the server: a PING goes out, and what is queued is
+        opped when its PONG comes back. The server answers a PING after every
+        line it sent before reading it, and a netjoin sends its JOINs and its
+        own re-ops together: by the PONG, whoever the netjoin opped shows as
+        op. Where the log's reads split the burst is no boundary at all: the
+        bot writes the log a line at a time (2026-12-21 16:57, nine `+o` for
+        nicks the server was re-opping in the same second)."""
+        if self.sync is None and any(self.pending.values()):
+            self.sync = f"guard{next(self.tokens)}"
+            self.send(f"RAW:guard PING :{self.sync}", out)
+
+    def release(self, out):
         """Op what was queued, three per line: once per nick, and only those
-        still in the channel without ops. A netjoin lands in one read with the
-        server's own re-ops, and the bot does not flood itself off the server."""
+        still in the channel without ops."""
         for chan, queued in self.pending.items():
             if not self.op(chan):
                 continue
@@ -188,7 +201,10 @@ class Guard:
         user_actor = bool(bang) and not self.world.trusted_mask(mask)
 
         if cmd == "001" and a:
-            self.me, self.chans, self.pending = a[0], {}, {}
+            self.me, self.chans, self.pending, self.sync = a[0], {}, {}, None
+        elif cmd == "PONG" and a and self.sync is not None and a[-1] == self.sync:
+            self.sync = None
+            self.release(out)
         elif cmd == "353" and len(a) >= 4:
             chan = a[2].casefold()
             for n in a[3].split():
@@ -380,8 +396,7 @@ def main():
     p = subprocess.Popen(["tail", "-F", "-n", "0", *LOGS], stdout=subprocess.PIPE)
     guard = guards[LOGS[0]]
     fd, rest = p.stdout.fileno(), b""
-    # One read takes whatever tail has written so far: a netjoin arrives as one
-    # burst, and its ops go out batched at the flush after it.
+    # After each read, the ops queued so far wait for the PING (Guard.flush).
     while chunk := os.read(fd, 65536):
         *lines, rest = (rest + chunk).split(b"\n")
         out = []

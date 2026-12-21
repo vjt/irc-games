@@ -54,15 +54,39 @@ def setup(names="@gamebot pippo"):
     return world, guard
 
 
+def pong(world, guard, out):
+    """The server answers the guard's PING: its PONG is read, then a flush.
+    Returns what that read sent, without the PING it answered."""
+    pings = [cmd for _, cmd in out if cmd.startswith("RAW:guard PING :")]
+    if not pings:
+        return [cmd for _, cmd in out]
+    token = pings[-1].rsplit(":", 1)[1]
+    sent = [cmd for _, cmd in out if not cmd.startswith("RAW:guard PING :")]
+    more = []
+    g.feed(world, guard, L("irc.example", f"PONG irc.example :{token}"), more)
+    guard.flush(more)
+    return sent + pong(world, guard, more)
+
+
 def run(world, guard, line):
+    """One line read alone, and the PONG of any PING it sent."""
     out = []
     g.feed(world, guard, line, out)
     guard.flush(out)
-    return [cmd for _, cmd in out]
+    return pong(world, guard, out)
 
 
 def burst(world, guard, lines):
     """Lines read together from the log: one flush at the end, as in main()."""
+    out = []
+    for line in lines:
+        g.feed(world, guard, line, out)
+    guard.flush(out)
+    return pong(world, guard, out)
+
+
+def read(world, guard, lines):
+    """Lines read together, the PONG still on its way: what went out."""
     out = []
     for line in lines:
         g.feed(world, guard, line, out)
@@ -521,3 +545,53 @@ def test_replay_sends_nothing():
     out = []
     gd.flush(out)
     assert out == []
+
+
+# A netjoin split across the log's reads (2026-12-21 16:57): the server's own
+# re-op lands after the guard has seen the JOIN. Ops wait for the PONG.
+
+def test_join_waits_for_the_pong():
+    w, gd = setup()
+    assert read(w, gd, [L(OWNER, "JOIN #c")]) == ["RAW:guard PING :guard1"]
+    assert read(w, gd, [L("irc.example", "PONG irc.example :guard1")]) == \
+        ["RAW:guard MODE #c +o alice"]
+
+
+def test_netjoin_reop_in_a_later_read_is_not_repeated():
+    w, gd = setup()
+    assert read(w, gd, [L(OWNER, "JOIN #c")]) == ["RAW:guard PING :guard1"]
+    assert read(w, gd, [L("irc.example", "MODE #c +o alice")]) == []
+    assert read(w, gd, [L("irc.example", "PONG irc.example :guard1")]) == []
+
+
+def test_one_ping_in_flight_batches_later_joins():
+    w, gd = setup()
+    assert read(w, gd, [L(OWNER, "JOIN #c")]) == ["RAW:guard PING :guard1"]
+    assert read(w, gd, [L(FRIEND_B, "JOIN #c")]) == []
+    assert read(w, gd, [L("irc.example", "PONG irc.example :guard1")]) == \
+        ["RAW:guard MODE #c +oo alice bob"]
+
+
+def test_join_after_the_pong_gets_its_own_ping():
+    w, gd = setup()
+    read(w, gd, [L(OWNER, "JOIN #c")])
+    out = read(w, gd, [L("irc.example", "PONG irc.example :guard1"),
+                       L(FRIEND_B, "JOIN #c")])
+    assert out == ["RAW:guard MODE #c +o alice", "RAW:guard PING :guard2"]
+    assert read(w, gd, [L("irc.example", "PONG irc.example :guard2")]) == \
+        ["RAW:guard MODE #c +o bob"]
+
+
+def test_someone_elses_pong_releases_nothing():
+    w, gd = setup()
+    read(w, gd, [L(OWNER, "JOIN #c")])
+    assert read(w, gd, [L("irc.example", "PONG irc.example :irc.example")]) == []
+    assert read(w, gd, [L("irc.example", "PONG irc.example :guard1")]) == \
+        ["RAW:guard MODE #c +o alice"]
+
+
+def test_reconnect_drops_the_ping_in_flight():
+    w, gd = setup()
+    read(w, gd, [L(OWNER, "JOIN #c")])
+    g.feed(w, gd, L("irc.example", "001 gamebot :Welcome"), [])
+    assert gd.sync is None and gd.pending == {}
