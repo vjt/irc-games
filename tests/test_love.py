@@ -335,6 +335,44 @@ def test_vomito_pool_and_alias():
         assert love.parse(t) is None, t
 
 
+PLAIN = re.compile(r"\x03\d\d|[\x02\x0f]")
+
+
+def test_gay_pool_is_a_rainbow_with_the_nick_whole():
+    # !gay: ogni frase nomina il target e basta, e nei colori resta leggibile.
+    pool = love.POOLS["gay"]
+    for p in pool:
+        assert "{to}" in p and "{from}" not in p and not p.startswith("/me "), p
+        out = love.rainbow(p, "9ivan,5")
+        assert PLAIN.sub("", out) == p.format(to="9ivan,5", bot=love.BOT_NICK), p
+        assert "\x029ivan,5\x02" in out and out.endswith("\x0f"), p
+        # dopo il colore una virgola e una cifra sarebbero lo sfondo
+        assert not re.search(r"\x03\d\d,\d", out), p
+        assert "{" not in out and "}" not in out, p
+    everything = love.rainbow("una riga lunga quanto basta", "x")
+    assert {c for c in love.STRIPES if f"\x03{c}" in everything} == set(love.STRIPES)
+
+
+def test_gay_line_fits_in_one_message():
+    # 512 byte con prefisso e canale: oltre, l'ircd taglia l'arcobaleno a meta'.
+    prefix = ":" + "n" * 30 + "!~" + "u" * 10 + "@" + "h" * 63
+    for p in love.POOLS["gay"]:
+        raw = f"{prefix} PRIVMSG #{'c' * 31} :{love.rainbow(p, 'n' * 30)}\r\n"
+        assert len(raw.encode()) <= 512, (len(raw.encode()), p)
+
+
+def test_gay_bare_targets_the_caller():
+    assert love.parse("!gay") == ("gay", None)
+    assert love.parse("!GAY erin pure") == ("gay", "erin")
+    for t in ("!gayo erin", "ciao !gay"):
+        assert love.parse(t) is None, t
+    lv = love.Love(rng=random.Random(1), cooldown=0, chans={"#misc"})
+    _, text = lv.handle(line("alice", "#misc", "!gay"), now=0)
+    assert "\x02alice\x02" in text and "\x03" in text
+    _, text = lv.handle(line("alice", "#misc", "!gay erin"), now=1)
+    assert "\x02erin\x02" in text and "alice" not in text
+
+
 def test_disagio_pool():
     # un centinaio di frasi disagiate.
     # Solo il disagiato in scena: col !disagio nudo mittente e target coincidono.

@@ -309,6 +309,13 @@ python3 presepe.py [SEME] [--ansi] [--to NICK]
 python3 -m pytest -q tests/test_presepe.py tests/test_ircpace.py
 ```
 
+## Gay
+
+`!gay [nick]`, dentro `love.py`: una frase dal suo mazzo, scritta nei sei colori
+della bandiera. Senza nick tocca a chi l'ha chiesto. Le frasi stanno in
+`GAY_PHRASES` senza colori, li mette `rainbow()`: una striscia ogni due lettere,
+e il nick tutto di una, altrimenti il client del destinatario non lo riconosce.
+
 ## Una partita per canale
 
 In un canale gira un gioco per volta, fra tutti i giochi, che sono processi

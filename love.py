@@ -27,6 +27,9 @@ did repeat — that was the part nobody would miss).
 target rule, same cooldown, same no-repeat. One daemon serves them all;
 `!sculaccia` joined later, a `/me` pool like `!slap`.
 
+`!gay [nick]` is one more pool, said in the colours of the rainbow flag; bare,
+it is for whoever asked.
+
 Shape is the house sidecar shape (yt_preview.py, next_counter.py): tail
 bot.log, match, write verbs into the bot.send FIFO, non-blocking, so a dead
 bot costs a skipped line and not a wedged daemon. Stateless: nothing on disk.
@@ -82,6 +85,7 @@ Every line goes out through one queue paced by ircpace.py, at the rate the
 ircd parses: a scene written in one go is an Excess Flood.
 """
 
+import itertools
 import json
 import os
 import queue
@@ -1622,6 +1626,119 @@ DISAGIO_PHRASES = [
     "Al compleanno di {to} arrivano tre auguri: dall'ottico, dalla banca e dal dentista",
 ]
 
+# `!gay [nick]`: the bot sees a rainbow over somebody. Everybody comes out of
+# it fabulous, nobody mocked. The colours are not in here: rainbow() lays them on.
+GAY_PHRASES = [
+    "{to} entra in canale e la palla a specchi si accende da sola",
+    "Il topic adesso è un arcobaleno. È passato di qui {to}",
+    "In fondo all'arcobaleno c'è una pentola d'oro. Dentro c'è {to}, in paillettes",
+    "{to} apre l'armadio: dentro ci sono Narnia, una pista da ballo e il DJ che aspettava",
+    "Raffaella Carrà aveva ragione su tutto, e soprattutto su {to}",
+    "{to} fa il Tuca Tuca e il condominio chiede il bis",
+    "A far l'amore comincia tu, dice Raffa. {to} ha già cominciato",
+    "{to} prende dodici punti da tutti i paesi dell'Eurovision, San Marino compreso",
+    "Douze points a {to}, con la giuria in piedi sulle sedie",
+    "Il primo carro del Pride ha un posto riservato: {to}, lato altoparlanti",
+    "{to} sventola la bandiera così forte che a Trieste pensano sia la bora",
+    "I Village People cercano il settimo. {to} ha già il casco in mano",
+    "{to} sa la coreografia di YMCA anche in codice Morse",
+    "Gloria Gaynor sopravvive. {to} intanto balla",
+    "RuPaul guarda {to} e dice solo: shantay, you stay",
+    "{to}, la passerella è tua. Il microfono pure. Anche la macchina del fumo",
+    "Category is: {to}",
+    "La macchina del fumo parte da sola. È la canzone di {to}",
+    "{to} ordina uno spritz: arriva di sei colori, con l'ombrellino",
+    "Dizionario, alla voce «favoloso»: vedi {to}",
+    "{to} attraversa la strada e il semaforo fa tutti i colori insieme",
+    "Newton guardava {to}, poi ha inventato il prisma",
+    "La luce passa attraverso {to} ed esce la copertina di The Dark Side of the Moon",
+    "{to} ha usato i glitter una volta, nel 2009. Nel tappeto ci sono ancora",
+    "I glitter di {to} hanno superato anche l'ultimo netsplit",
+    "/mode +favoloso {to}: il server risponde «era già impostato»",
+    "WHOIS {to}: connessione via arcobaleno, inattività zero, brilla da sempre",
+    "{to} ha un vhost di sei colori e due unicorni",
+    "DCC SEND arcobaleno.zip per {to}: sette colori, nessun virus",
+    "CTCP VERSION di {to}: «Favolosità 6.9, build arcobaleno»",
+    "Ping a {to}: risponde in coriandoli",
+    "mIRC ha sedici colori. {to} li usa tutti, anche quelli che non si leggono",
+    "{to} ha chiesto di togliere il +c: senza colori non si lavora",
+    "{bot} ha lucidato la Rolls: oggi è color arcobaleno, e la guida {to}",
+    "«{bot}, avverto un leggero languorino». Di glitter, per {to}",
+    "{bot} annuncia {to} con le trombe, i coriandoli e il corpo di ballo",
+    "{bot} ha stirato il mantello di paillettes di {to}. Tre ore, e ne valeva la pena",
+    "L'unicorno di {to} è in doppia fila. Nessun vigile osa fare la multa",
+    "Cher ha chiamato: rivuole la parrucca. {to} ha detto di no",
+    "Madonna ha chiesto a {to} come si fa il vogue",
+    "{to} fa vogue in fila alle Poste, e la fila applaude",
+    "Lady Gaga ha scritto Born This Way. Le note a margine sono di {to}",
+    "Mina, Patty Pravo e la Bertè litigano: chi canta stasera per {to}?",
+    "{to} ha visto Priscilla la regina del deserto undici volte, e ha rifatto i costumi",
+    "Il vizietto, Priscilla, Mine vaganti: stasera maratona da {to}, porta i popcorn",
+    "Ozpetek ha già apparecchiato la tavolata lunga. A capotavola c'è {to}",
+    "La playlist di {to}: Carrà, Carrà, Abba, Carrà",
+    "Parte Dancing Queen e {to} non risponde più alle query",
+    "Gli Abba si riuniscono, ma solo se {to} sta in prima fila",
+    "{to} va coi tacchi dodici sui sampietrini e non sbaglia un passo",
+    "{to} apre il ventaglio: TLAC. Il canale tace",
+    "Un TLAC di ventaglio vale più di mille /kick. Firmato: {to}",
+    "La crema viso di {to} ha undici passaggi. Al settimo si vede l'arcobaleno",
+    "Il boa di piume di {to} ha un nick suo, e pure l'op",
+    "{to} toglie il grigio dalle giornate, e anche dal terminale",
+    "Arcobaleno doppio sopra casa di {to}. I meteorologi: «lì è normale»",
+    "Allerta meteo arcobaleno: in arrivo {to}, con raffiche di coriandoli",
+    "Protezione Civile: glitter in aumento, {to} è in zona",
+    "Sul modulo, alla voce «colore preferito», {to} ha scritto: sì",
+    "Pantone chiede a {to} il colore dell'anno. {to} ne manda sette",
+    "{to} divide il bucato così: arcobaleno chiaro, arcobaleno scuro",
+    "Love is love. {to} lo dice meglio, e con la coreografia",
+    "Qualcuno ha prestato un pennarello a {to}. Adesso il canale è tutto a colori",
+    "{to} a Muccassassina non fa la fila. È la fila che segue {to}",
+    "A Torre del Lago hanno intitolato un ombrellone a {to}",
+    "Gallipoli, Torre del Lago, Mykonos: tre cartoline, un solo mittente, {to}",
+    "A Mykonos il vento si è fermato un minuto. Passava {to}",
+    "Il gatto di {to} ha il collare arcobaleno e si crede Cher",
+    "{to} apre la finestra e i passeri cantano I Will Survive a quattro voci",
+    "Il citofono di {to} suona It's Raining Men",
+    "Il meteo dice It's Raining Men. {to} esce senza ombrello",
+    "La suoneria di {to} è Rumore. Quella della Carrà, non il condominio",
+    "Il karaoke chiude quando {to} restituisce il microfono. Quindi non chiude",
+    "{to} canta Maledetta primavera con la mano tesa verso il lampadario",
+    "Wanda Osiris scendeva le scale tirando rose. {to} tira glitter",
+    "Sanremo, quinta serata: {to} scende la scalinata e vince senza cantare",
+    "I fiori di Sanremo quest'anno sono tutti per {to}. Anche il palco",
+    "Il Festival ha sette superospiti: è {to}, in sette costumi",
+    "{to} cambia costume tre volte durante un solo /whois",
+    "Il mantello di {to} entra nella stanza cinque minuti dopo {to}",
+    "{to} ha un costume diverso per ogni netsplit",
+    "{to} al supermercato: il neon fa da stroboscopio e la cassiera fa il coro",
+    "Nell'ufficio di {to} il venerdì è casual: solo mezze paillettes",
+    "{to} ha messo le paillettes al server. Giura che adesso va più veloce",
+    "Il rack di {to} ha i led arcobaleno. Uptime: favoloso",
+    "I cavi di rete di {to} sono di sei colori, in ordine di bandiera",
+    "Nella fibra di {to} passa un arcobaleno intero, e in upload",
+    "Arancio, verde, blu, marrone: {to} crimpa i cavi e intanto sfila",
+    "{to} compila con -O3 -ffabulous",
+    "Errore 418: {to} è una teiera. Coi glitter",
+    "Core dumped: dal core di {to} sono usciti solo coriandoli",
+    "sudo make me fabulous. {to}: «già fatto»",
+    "Il kernel di {to} va in panico solo se finisce la musica",
+    "{to} fa il backup dei glitter: tre copie, due supporti, una a Mykonos",
+    "La NASA fotografa un arcobaleno nello spazio. In basso a destra saluta {to}",
+    "{to} è patrimonio Unesco, categoria luccicanza",
+    "Gli unicorni da piccoli hanno il poster di {to} in camera",
+    "Un unicorno su due consiglia {to}. L'altro è geloso",
+    "{to} soffia sulla torta e dalle candeline esce un arcobaleno",
+    "La nonna fa a {to} la coperta all'uncinetto: sei colori e tanto amore",
+    "Somewhere over the rainbow c'è {to} che tiene il posto a tutti",
+    "Dorothy segue la strada dorata. {to} l'ha ridipinta stanotte",
+    "Le scarpette rosse di Dorothy stavano meglio a {to}",
+    "{to} batte i tacchi tre volte e arriva in discoteca",
+    "Lucio Dalla l'aveva detto: l'anno che verrà lo organizza {to}, coi carri",
+    "Renato Zero cede a {to} una tutina del '79. Con tutto lo strascico",
+    "La Statua della Libertà ha chiesto a {to} dove ha preso la corona",
+    "{to} mette la fine alla discussione con una giravolta",
+]
+
 # The one line a JOIN burst gets instead of a disagio each (mass joins,
 # splits or botnets get a cap and one line first). Nobody is named: the line
 # is for the crowd. Not a command, so not in POOLS. `{bot}` = LOVE_NICK.
@@ -1641,10 +1758,10 @@ POOLS = {"love": PHRASES, "slap": SLAP_PHRASES, "pernacchio": PERNACCHIO_PHRASES
          "doccia": DOCCIA_PHRASES, "sessua": SESSUA_PHRASES,
          "prot": PROT_PHRASES,
          "vomito": VOMITO_PHRASES,
-         "disagio": DISAGIO_PHRASES}
+         "disagio": DISAGIO_PHRASES, "gay": GAY_PHRASES}
 # Commands that a bare call aims at the caller (with !disagio the target is
 # whoever sends the command). Everything else stays silent when bare.
-SELF_TARGET = {"disagio", "presepe"}
+SELF_TARGET = {"disagio", "presepe", "gay"}
 # alias -> command: people type the feminine.
 ALIASES = {"pernacchia": "pernacchio", "prrr": "pernacchio",
            "sessualizza": "sessua",
@@ -1710,6 +1827,37 @@ def render(phrase, frm, to):
     # Nicks in bold; the bot's own name, plain.
     return phrase.format(**{"from": f"\x02{frm}\x02", "to": f"\x02{to}\x02",
                             "bot": BOT_NICK})
+
+
+# The six stripes of the flag as mIRC colours, always two digits: a digit of
+# the text after a one-digit code would be read as part of it.
+STRIPES = ("04", "07", "08", "09", "12", "06")
+STRIPE_LETTERS = 2                     # one colour every two letters
+
+
+def rainbow(phrase, to):
+    """`phrase` in the colours of the flag, a stripe every STRIPE_LETTERS
+    letters. A nick is never cut by a colour code, or its owner's client
+    would not see it: one stripe for the whole of it, in bold."""
+    out, stripes, left = [], itertools.cycle(STRIPES), 0
+    for part in re.split(r'(\{to\})', phrase.replace("{bot}", BOT_NICK)):
+        if part == "{to}":
+            out.append(f"\x03{next(stripes)}\x02{to}\x02")
+            left = 0
+            continue
+        for c in part:
+            if c != " ":
+                if not left:
+                    out.append(f"\x03{next(stripes)}")
+                    left = STRIPE_LETTERS
+                left -= 1
+            out.append(c)
+    return "".join(out) + "\x0f"
+
+
+def compose(cmd, phrase, frm, to):
+    """The line of `cmd` as the channel reads it."""
+    return rainbow(phrase, to) if cmd == "gay" else render(phrase, frm, to)
 
 
 def pick(rng, last=None, pool=PHRASES):
@@ -1855,7 +2003,7 @@ class Love:
         self.last_at[key] = now
         self.last_phrase[key] = phrase
         self.save()
-        return chan, render(phrase, frm, to)
+        return chan, compose(cmd, phrase, frm, to)
 
     def spared(self, nick):
         return any(same_nick(nick, base) for base in self.presepe_spare)
@@ -1982,8 +2130,8 @@ def daemon():
 def main():
     argv = sys.argv[1:]
     if argv[:1] == ["--once"] and len(argv) in (3, 4):
-        pool = POOLS[argv[3].lower()] if len(argv) == 4 else PHRASES
-        print(render(pick(random.Random(), pool=pool), argv[1], argv[2]))
+        cmd = argv[3].lower() if len(argv) == 4 else "love"
+        print(compose(cmd, pick(random.Random(), pool=POOLS[cmd]), argv[1], argv[2]))
         return 0
     daemon()
     return 0
